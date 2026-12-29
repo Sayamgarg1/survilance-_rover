@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+  <div class="card card-wave-top">
+    <h1>Create CampusCare Account</h1>
+    <p class="field-hint" style="margin-bottom: 18px;">
+      Open to students and faculty with a verified <span class="mono">{{ allowed_domains_display }}</span> email.
+      Faculty members register under the student portal with a faculty label.
+    </p>
+
+    <div class="alert alert-info" role="note">
+      <strong>DEV MODE Notice:</strong> Real email delivery is not enabled. After registering, your
+      6-digit verification code will print in the server console.
+    </div>
+
+    {% if error %}
+      <div class="alert alert-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/register" data-loading-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+      <div class="form-group">
+        <label for="full_name">Full Name</label>
+        <input
+          id="full_name"
+          name="full_name"
+          type="text"
+          required
+          minlength="2"
+          maxlength="120"
+          autocomplete="name"
+          value="{{ form_data.get('full_name', '') }}"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          required
+          autocomplete="email"
+          placeholder="you@gmail.com"
+          value="{{ form_data.get('email', '') }}"
+        />
+        <span class="field-hint">Allowed domains: <span class="mono">{{ allowed_domains_display }}</span></span>
+      </div>
+
+      <div class="form-group">
+        <label for="affiliation">Affiliation</label>
+        <select id="affiliation" name="affiliation" required>
+          {% for value, label in affiliations %}
+            <option value="{{ value }}" {% if form_data.get('affiliation', 'student') == value %}selected{% endif %}>
+              {{ label }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="reg-password">Password</label>
+        <div class="password-wrap">
+          <input
+            id="reg-password"
+            name="password"
+            type="password"
+            required
+            minlength="8"
+            autocomplete="new-password"
+          />
+          <button
+            type="button"
+            class="password-toggle"
+            data-password-toggle="reg-password"
+            aria-label="Toggle password visibility"
+            aria-pressed="false"
+          >
+            Show
+          </button>
+        </div>
+        <span class="field-hint">Minimum 8 characters.</span>
+      </div>
+
+      <div class="form-group">
+        <label for="confirm-password">Confirm Password</label>
+        <div class="password-wrap">
+          <input
+            id="confirm-password"
+            name="confirm_password"
+            type="password"
+            required
+            minlength="8"
+            autocomplete="new-password"
+          />
+          <button
+            type="button"
+            class="password-toggle"
+            data-password-toggle="confirm-password"
+            aria-label="Toggle confirmation password visibility"
+            aria-pressed="false"
+          >
+            Show
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;" data-loading-text="Creating Account...">
+        Register &amp; Generate Verification Code
+      </button>
+    </form>
+
+    <p class="field-hint" style="margin-top: 16px; text-align: center;">
+      Already verified? <a href="/login" style="color: var(--accent-cyan);">Sign in here</a>
+    </p>
+  </div>
+</section>
+{% endblock %}
+

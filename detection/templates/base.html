@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Rover Detection & Siren System{% endblock %}</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="/static/css/style.css">
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="theme-dark">
+
+    <!-- CRITICAL FIRE SIREN EMERGENCY BANNER -->
+    <div id="emergency-banner" class="emergency-banner hidden">
+        <div class="emergency-content">
+            <div class="emergency-icon-pulse">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div class="emergency-text">
+                <h3 id="emergency-title">🔥 CRITICAL ALERT: Fire Detected on Rover!</h3>
+                <p id="emergency-details">Bluetooth Speaker is <strong>SPEAKING IN LOOP ("AAG")</strong> &amp; Siren Relay is <strong>ACTIVE on Pins 10 & 14</strong>.</p>
+            </div>
+            <div class="emergency-actions">
+                <button id="btn-banner-audio-close" class="btn btn-danger pulse-audio-btn" onclick="closeAudioAlert()" title="Stop voice alert loop on Bluetooth speaker">
+                    <i class="fa-solid fa-volume-xmark"></i> Close Audio Alert
+                </button>
+                <button id="btn-banner-mute" class="btn btn-warning" onclick="sirenAction('mute')">
+                    <i class="fa-solid fa-bell-slash"></i> Mute Siren (Pins 10,14)
+                </button>
+                <button id="btn-banner-reset" class="btn btn-outline" onclick="sirenAction('reset')">
+                    <i class="fa-solid fa-rotate-left"></i> Reset Alert
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN NAVIGATION HEADER -->
+    <header class="app-header">
+        <div class="header-container">
+            <div class="header-brand">
+                <div class="brand-logo">
+                    <i class="fa-solid fa-robot"></i>
+                </div>
+                <div class="brand-text">
+                    <h1>ROVER DETECTION SYSTEM</h1>
+                    <span class="sub-brand">Raspberry Pi 4B &bull; Fire & Garbage AI Vision &bull; Siren Pins 10 & 14</span>
+                </div>
+            </div>
+
+            <nav class="header-nav">
+                <a href="/" class="nav-link {% if active_tab == 'live' %}active{% endif %}">
+                    <i class="fa-solid fa-video"></i> Live Vision
+                </a>
+                <a href="/gallery" class="nav-link {% if active_tab == 'gallery' %}active{% endif %}">
+                    <i class="fa-solid fa-images"></i> Captures Gallery
+                    <span id="nav-captures-badge" class="badge">0</span>
+                </a>
+                <a href="/map" class="nav-link {% if active_tab == 'map' %}active{% endif %}">
+                    <i class="fa-solid fa-map-location-dot"></i> GPS Map
+                </a>
+                <a href="/reports" class="nav-link {% if active_tab == 'reports' %}active{% endif %}">
+                    <i class="fa-solid fa-chart-pie"></i> Reports & CSV
+                </a>
+                <a href="/settings" class="nav-link {% if active_tab == 'settings' %}active{% endif %}">
+                    <i class="fa-solid fa-sliders"></i> Settings
+                </a>
+            </nav>
+
+            <div class="header-status">
+                <div id="speaker-header-pill" class="status-pill status-standby">
+                    <span class="status-dot"></span>
+                    <span id="speaker-header-text">SPEAKER: READY</span>
+                </div>
+                <div id="siren-header-pill" class="status-pill status-standby">
+                    <span class="status-dot"></span>
+                    <span id="siren-header-text">SIREN: STANDBY (10,14)</span>
+                </div>
+                <div id="cam-header-pill" class="status-pill status-online">
+                    <span class="status-dot"></span>
+                    <span id="cam-header-text">CAM: ZERO-LAG</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN BODY CONTENT -->
+    <main class="app-main">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="app-footer">
+        <div class="footer-container">
+            <span>Rover Detection System &bull; Zero-Lag Vision Pipeline</span>
+            <span>Camera: <code>rtsp://admin:saksham929@10.174.197.94:5543/live/channel0</code> &bull; Siren Pins: 10, 14</span>
+        </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Base Core JS -->
+    <script src="/static/js/app.js?v=20261117_bt_fix"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,454 @@
+{% extends "base.html" %}
+
+{% block title %}Live Vision & Siren Dashboard | Rover Detection{% endblock %}
+
+{% block content %}
+<div class="dashboard-grid">
+
+    <!-- LEFT COLUMN: LIVE VIDEO STREAM & CAPTURE REEL -->
+    <div class="main-stream-column">
+
+        <!-- TELEMETRY QUICK HUD BAR -->
+        <div class="telemetry-bar">
+            <div class="telemetry-item">
+                <i class="fa-solid fa-location-dot telemetry-icon"></i>
+                <div class="telemetry-meta">
+                    <span class="label">CURRENT AREA</span>
+                    <span id="hud-area-name" class="val highlight">{{ telemetry.area_name }}</span>
+                </div>
+            </div>
+            <div class="telemetry-item">
+                <i class="fa-solid fa-satellite telemetry-icon"></i>
+                <div class="telemetry-meta">
+                    <span class="label">GPS COORDINATES</span>
+                    <span id="hud-gps" class="val">{{ telemetry.latitude|round(5) }}, {{ telemetry.longitude|round(5) }}</span>
+                </div>
+            </div>
+            <div class="telemetry-item">
+                <i class="fa-solid fa-gauge-high telemetry-icon"></i>
+                <div class="telemetry-meta">
+                    <span class="label">SPEED</span>
+                    <span id="hud-speed" class="val">{{ telemetry.speed }} km/h</span>
+                </div>
+            </div>
+            <div class="telemetry-item">
+                <i class="fa-solid fa-compass telemetry-icon"></i>
+                <div class="telemetry-meta">
+                    <span class="label">HEADING</span>
+                    <span id="hud-heading" class="val">{{ telemetry.heading }}&deg;</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- LIVE VIDEO STREAM CARD (ZERO-LAG ARCHITECTURE) -->
+        <div class="card video-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-satellite-dish pulse-icon"></i>
+                    <span>LIVE VISION (FIRE & GARBAGE &bull; ZERO-LAG)</span>
+                </div>
+                <div class="card-actions">
+                    <span id="stream-source-tag" class="badge badge-info">{{ stream.source }}</span>
+                    <span id="stream-fps-badge" class="badge badge-secondary">{{ stream.actual_fps or 12 }} FPS</span>
+                    <button class="btn btn-sm btn-outline" onclick="triggerCameraReconnect()" title="Reconnect RTSP">
+                        <i class="fa-solid fa-arrows-rotate"></i> Reconnect RTSP
+                    </button>
+                    <button class="btn btn-sm btn-outline" onclick="toggleFullscreen()" title="Fullscreen Video">
+                        <i class="fa-solid fa-expand"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="video-container" id="video-wrapper">
+                <!-- Low-Latency MJPEG Video Stream directly from backend -->
+                <img id="live-stream-img" src="/video_feed" alt="Rover Live Detection Stream" class="video-feed-img">
+
+                <!-- On-Screen Video HUD Overlay -->
+                <div class="video-overlay-hud">
+                    <div class="overlay-top-left">
+                        <span class="rec-dot"></span> <span>AI LIVE INFERENCE</span>
+                    </div>
+                    <div class="overlay-top-right">
+                        <span>SPEAKER: BLUETOOTH (MINI BOOST 4) &bull; SIREN: PINS 10,14</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="video-footer">
+                <div class="video-footer-info">
+                    <i class="fa-solid fa-link"></i>
+                    <span>Camera: <code>{{ rtsp_url }}</code> (admin)</span>
+                </div>
+                <div class="video-footer-rules">
+                    <span title="Roadmap Capture Rule 1"><i class="fa-solid fa-check"></i> Conf &gt; 0.65</span>
+                    <span title="Roadmap Capture Rule 2"><i class="fa-solid fa-check"></i> 3 Frames</span>
+                    <span title="Roadmap Capture Rule 3"><i class="fa-solid fa-check"></i> Sharpest</span>
+                    <span title="Roadmap Capture Rule 5"><i class="fa-solid fa-check"></i> 5m Dedup</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- RECENT CAPTURES REEL -->
+        <div class="card recent-captures-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>RECENT HIGH-CONFIDENCE CAPTURES</span>
+                </div>
+                <a href="/gallery" class="btn btn-sm btn-outline">
+                    View All in Gallery <i class="fa-solid fa-arrow-right"></i>
+                </a>
+            </div>
+            <div id="recent-captures-reel" class="captures-reel">
+                <div class="empty-state-mini">
+                    <i class="fa-solid fa-spinner fa-spin"></i> Loading recent captures...
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- RIGHT COLUMN: SIREN MANAGEMENT & ROVER CONTROLS -->
+    <div class="controls-column">
+
+        <!-- 1. BLUETOOTH SPEAKER CONTROLLER (Fire Voice Alert Loop & Close Button) -->
+        <div class="card speaker-card" id="speaker-control-card">
+            <div class="card-header bg-highlight">
+                <div class="card-title">
+                    <i class="fa-brands fa-bluetooth pulse-speaker-icon"></i>
+                    <span>BLUETOOTH WIRELESS SPEAKER</span>
+                </div>
+                <span id="speaker-mode-badge" class="badge {% if speaker.status == 'SPEAKING' %}badge-danger pulse-badge{% elif speaker.status in ('MUTED', 'TESTING') %}badge-warning{% else %}badge-success{% endif %}">{{ speaker.status }}</span>
+            </div>
+            <div class="card-body">
+                <div class="speaker-status-display">
+                    <div class="speaker-icon-large" id="speaker-main-icon">
+                        <i class="fa-solid fa-volume-high"></i>
+                    </div>
+                    <div class="speaker-meta-info">
+                        <h4 id="speaker-status-heading">SPEAKER STANDBY</h4>
+                        <p id="speaker-status-desc">Connected to <strong>{{ speaker.speaker_name }}</strong> &bull; Voice alert ready.</p>
+                    </div>
+                </div>
+
+                <!-- SPEAKER HARDWARE & BLUETOOTH SPECS -->
+                <div class="speaker-specs-box">
+                    <div class="speaker-spec-row">
+                        <span class="spec-label"><i class="fa-brands fa-bluetooth"></i> Bluetooth Device:</span>
+                        <strong class="text-highlight" id="speaker-target-name">{{ speaker.speaker_name }}</strong>
+                    </div>
+                    <div class="speaker-spec-row">
+                        <span class="spec-label"><i class="fa-solid fa-microphone-lines"></i> Voice Sound:</span>
+                        <span class="text-warning font-weight-bold" id="speaker-voice-clip">{{ speaker.audio_alert_clip }}</span>
+                    </div>
+                    <div class="speaker-spec-row">
+                        <span class="spec-label"><i class="fa-solid fa-sliders"></i> Output Volume:</span>
+                        <span class="text-success font-weight-bold" id="speaker-vol-level">{{ speaker.volume }} (Boosted for Emergency)</span>
+                    </div>
+                    <div class="speaker-spec-row" id="speaker-live-state-row">
+                        <span class="spec-label"><i class="fa-solid fa-wave-square"></i> Live State:</span>
+                        <span id="speaker-live-state-text" class="text-muted">Silent &bull; Standby for Fire Trigger</span>
+                    </div>
+                </div>
+
+                <!-- SPEAKER CONTROL ACTIONS -->
+                <div class="speaker-actions-wrapper">
+                    <!-- PROMINENT CLOSE / STOP AUDIO BUTTON -->
+                    <button class="btn btn-danger btn-audio-close" onclick="closeAudioAlert()" id="btn-audio-close" title="Immediately stop voice alert loop on Bluetooth speaker">
+                        <i class="fa-solid fa-volume-xmark"></i> Close Audio Alert
+                    </button>
+
+                    <div class="speaker-aux-actions">
+                        <button class="btn btn-outline" onclick="testCameraSpeaker()" id="btn-speaker-test" title="Play 3.5s voice sample on Bluetooth speaker">
+                            <i class="fa-solid fa-play"></i> Test Speaker Pulse
+                        </button>
+                        <button class="btn btn-outline-danger" onclick="startAudioAlert()" id="btn-speaker-trigger" title="Manually start looping voice alert on Bluetooth speaker">
+                            <i class="fa-solid fa-fire"></i> Trigger Voice Loop
+                        </button>
+                        <button class="btn btn-outline" onclick="reconnectBluetooth()" id="btn-bt-reconnect" title="Refresh/Reconnect Bluetooth speaker">
+                            <i class="fa-brands fa-bluetooth-b"></i> Reconnect
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. FIRE SIREN RELAY CONTROLLER (Pins 10, 14, 15) -->
+        <div class="card siren-card" id="siren-control-card">
+            <div class="card-header bg-highlight">
+                <div class="card-title">
+                    <i class="fa-solid fa-bullhorn"></i>
+                    <span>FIRE SIREN RELAY (PINS 10, 14)</span>
+                </div>
+                <span id="siren-mode-badge" class="badge {% if siren.status == 'ACTIVE' %}badge-danger pulse-badge{% elif siren.status in ('MUTED', 'TESTING') %}badge-warning{% else %}badge-success{% endif %}">{{ siren.status }}</span>
+            </div>
+            <div class="card-body">
+                <div class="siren-status-display">
+                    <div class="siren-icon-large" id="siren-main-icon">
+                        <i class="fa-solid fa-fire-extinguisher"></i>
+                    </div>
+                    <div class="siren-meta-info">
+                        <h4 id="siren-status-heading">SIREN STANDBY</h4>
+                        <p id="siren-status-desc">Relay pins 10 & 14 are in standby.</p>
+                    </div>
+                </div>
+
+                <!-- RELAY LOGIC POLARITY SWITCH (Active HIGH vs Active LOW) -->
+                <div class="polarity-box">
+                    <div class="polarity-label-row">
+                        <span class="polarity-title"><i class="fa-solid fa-toggle-on"></i> Relay Polarity:</span>
+                        <strong id="polarity-badge" class="text-highlight">{{ siren.polarity_label }}</strong>
+                    </div>
+                    <div class="polarity-buttons-row">
+                        <button class="btn btn-sm btn-outline" id="btn-polarity-high" onclick="setRelayPolarity(true)" title="For relays that trigger on 3.3V HIGH">
+                            Active HIGH (3.3V)
+                        </button>
+                        <button class="btn btn-sm btn-outline" id="btn-polarity-low" onclick="setRelayPolarity(false)" title="For optical relays that trigger on 0V / GND">
+                            Active LOW (0V / GND)
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PHYSICAL HARDWARE PIN MONITORS (BCM & Physical Pin Mapping) -->
+                <div class="gpio-pins-box">
+                    <div class="gpio-pin-row">
+                        <div class="pin-label">
+                            <span class="pin-num">PIN 10</span>
+                            <span class="pin-role">BCM 10 (Header Pin 19)</span>
+                        </div>
+                        <div class="pin-status">
+                            <span id="pin-10-dot" class="pin-dot off"></span>
+                            <span id="pin-10-text" class="pin-state-text">{{ siren.pin_10_level }}</span>
+                        </div>
+                    </div>
+                    <div class="gpio-pin-row">
+                        <div class="pin-label">
+                            <span class="pin-num">PIN 14</span>
+                            <span class="pin-role">BCM 14 (Header Pin 8)</span>
+                        </div>
+                        <div class="pin-status">
+                            <span id="pin-14-dot" class="pin-dot off"></span>
+                            <span id="pin-14-text" class="pin-state-text">{{ siren.pin_14_level }}</span>
+                        </div>
+                    </div>
+                    <div class="gpio-pin-row">
+                        <div class="pin-label">
+                            <span class="pin-num">PIN 15</span>
+                            <span class="pin-role">BCM 15 (Header Pin 10)</span>
+                        </div>
+                        <div class="pin-status">
+                            <span id="pin-15-dot" class="pin-dot off"></span>
+                            <span id="pin-15-text" class="pin-state-text">{{ siren.pin_15_level }}</span>
+                        </div>
+                    </div>
+                    <div class="gpio-hardware-tag">
+                        <i class="fa-brands fa-raspberry-pi"></i>
+                        <span id="siren-hardware-text">{{ siren.hardware_mode }}</span>
+                    </div>
+                </div>
+
+                <!-- SIREN CONTROL BUTTONS -->
+                <div class="siren-actions-grid">
+                    <button class="btn btn-warning" onclick="sirenAction('mute')" id="btn-siren-mute">
+                        <i class="fa-solid fa-volume-xmark"></i> Mute Siren
+                    </button>
+                    <button class="btn btn-secondary" onclick="sirenAction('reset')" id="btn-siren-reset">
+                        <i class="fa-solid fa-rotate-left"></i> Reset
+                    </button>
+                    <button class="btn btn-danger" onclick="sirenAction('test')" id="btn-siren-test">
+                        <i class="fa-solid fa-bolt"></i> Test Siren Pulse (2.5s)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. ROVER OBSTACLE DISTANCE RADAR -->
+        <div class="card obstacle-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-radar"></i>
+                    <span>OBSTACLE DISTANCE SENSORS</span>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="distance-meters-row">
+                    <div class="meter-box">
+                        <div class="meter-label">FRONT SENSOR</div>
+                        <div class="meter-value" id="dist-front-val">{{ telemetry.obstacle_front_cm }} <small>cm</small></div>
+                        <div class="distance-bar-wrapper">
+                            <div id="dist-front-bar" class="distance-bar ok" style="width: 70%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="meter-box">
+                        <div class="meter-label">REAR SENSOR</div>
+                        <div class="meter-value" id="dist-back-val">{{ telemetry.obstacle_back_cm }} <small>cm</small></div>
+                        <div class="distance-bar-wrapper">
+                            <div id="dist-back-bar" class="distance-bar ok" style="width: 85%;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. ROVER MOVEMENT CONTROLLER -->
+        <div class="card rover-control-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-gamepad"></i>
+                    <span>ROVER MOVEMENT CONTROL</span>
+                </div>
+                <span id="rover-movement-badge" class="badge badge-secondary">{{ telemetry.movement }}</span>
+            </div>
+            <div class="card-body">
+                <div class="dpad-wrapper">
+                    <div class="dpad-row">
+                        <button class="dpad-btn btn-forward" onclick="sendRoverCommand('forward')" title="Forward (Arrow Up / W)">
+                            <i class="fa-solid fa-chevron-up"></i>
+                        </button>
+                    </div>
+                    <div class="dpad-row dpad-middle">
+                        <button class="dpad-btn btn-left" onclick="sendRoverCommand('left')" title="Turn Left (Arrow Left / A)">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <button class="dpad-btn btn-stop" onclick="sendRoverCommand('stop')" title="Stop (Spacebar)">
+                            <i class="fa-solid fa-stop"></i>
+                        </button>
+                        <button class="dpad-btn btn-right" onclick="sendRoverCommand('right')" title="Turn Right (Arrow Right / D)">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
+                    </div>
+                    <div class="dpad-row">
+                        <button class="dpad-btn btn-backward" onclick="sendRoverCommand('backward')" title="Backward (Arrow Down / S)">
+                            <i class="fa-solid fa-chevron-down"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="speed-slider-box">
+                    <div class="speed-label-row">
+                        <span>Speed Limit: <strong id="speed-display">50%</strong></span>
+                        <span class="text-muted"><i class="fa-solid fa-keyboard"></i> WASD / Arrows enabled</span>
+                    </div>
+                    <input type="range" id="speed-slider" min="10" max="100" value="50" class="slider" oninput="updateSpeedDisplay(this.value)">
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. TEST DETECTION INJECTOR (Fire & Garbage Only) -->
+        <div class="card simulation-test-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-flask-vial"></i>
+                    <span>TEST DETECTION INJECTOR</span>
+                </div>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small">Inject test detections to verify physical siren triggering and capture rules:</p>
+                <div class="test-buttons-grid">
+                    <button class="btn btn-sm btn-outline-danger" onclick="injectTestScenario('fire')">
+                        🔥 Test Fire Flame (Speaker &amp; Siren)
+                    </button>
+                    <button class="btn btn-sm btn-outline-info" onclick="injectTestScenario('bench')">
+                        🪑 College Bench
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="injectTestScenario('garbage')">
+                        🗑️ Garbage Pile
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. ACTIVE ML MODELS (Fire & Garbage Only) -->
+        <div class="card models-status-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-layer-group"></i>
+                    <span>ACTIVE YOLO MODELS</span>
+                </div>
+            </div>
+            <div class="card-body">
+                <ul class="models-list">
+                    <li class="active-pi-model">
+                        <div class="model-meta">
+                            <strong>Model: Fire Detection</strong>
+                            <small>Flame detection &bull; Drives Siren Relay Pins 10, 14</small>
+                        </div>
+                        <span class="badge badge-pi">Raspberry Pi</span>
+                    </li>
+                    <li>
+                        <div class="model-meta">
+                            <strong>Model: Garbage & Benches</strong>
+                            <small>Plastic bottles, wrappers, college benches, pots</small>
+                        </div>
+                        <span class="badge badge-server">Server</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- CAPTURE DETAIL LIGHTBOX MODAL -->
+<div id="capture-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 id="modal-class-title">Captured Detection</h3>
+            <button class="btn-close" onclick="closeCaptureModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="image-compare-wrapper">
+                <div class="compare-toggles">
+                    <button id="toggle-annotated" class="toggle-btn active" onclick="switchModalImage('annotated')">
+                        <i class="fa-solid fa-draw-polygon"></i> Annotated with Boxes
+                    </button>
+                    <button id="toggle-raw" class="toggle-btn" onclick="switchModalImage('raw')">
+                        <i class="fa-solid fa-image"></i> Original Raw Frame
+                    </button>
+                </div>
+                <div class="modal-image-display">
+                    <img id="modal-display-img" src="" alt="Capture inspection">
+                </div>
+            </div>
+
+            <div class="modal-meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-tag"></i> Class:</span>
+                    <strong id="modal-meta-class" class="meta-val">Unknown</strong>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-chart-line"></i> Confidence:</span>
+                    <strong id="modal-meta-conf" class="meta-val">0%</strong>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-clock"></i> Timestamp:</span>
+                    <span id="modal-meta-time" class="meta-val">-</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-location-dot"></i> Location:</span>
+                    <span id="modal-meta-location" class="meta-val">-</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-microchip"></i> Model Source:</span>
+                    <span id="modal-meta-model" class="meta-val">-</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-crosshairs"></i> Sharpness Score:</span>
+                    <span id="modal-meta-sharpness" class="meta-val">-</span>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <a id="modal-download-btn" href="#" download class="btn btn-outline">
+                <i class="fa-solid fa-download"></i> Download Image
+            </a>
+            <a id="modal-map-link" href="/map" class="btn btn-outline">
+                <i class="fa-solid fa-map-location-dot"></i> View on Map
+            </a>
+            <button class="btn btn-secondary" onclick="closeCaptureModal()">Close</button>
+        </div>
+    </div>
+</div>
+{% endblock %}

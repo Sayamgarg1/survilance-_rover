@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+
+{% block title %}GPS Map & Tracking | Rover Detection System{% endblock %}
+
+{% block content %}
+<div class="map-page-wrapper">
+
+    <!-- FLOATING MAP CONTROLS OVERLAY -->
+    <div class="map-overlay-panel">
+        <div class="map-panel-header">
+            <h4><i class="fa-solid fa-map-location-dot"></i> CAMPUS ROVER TRACKER</h4>
+            <span id="map-rover-status" class="badge badge-success">LIVE GPS</span>
+        </div>
+
+        <div class="map-telemetry-mini">
+            <div><strong>Location:</strong> <span id="map-area-name">Loading...</span></div>
+            <div><strong>Lat/Lon:</strong> <span id="map-latlon">-</span></div>
+            <div><strong>Speed:</strong> <span id="map-speed">0.0 km/h</span> | <strong>Heading:</strong> <span id="map-heading">0&deg;</span></div>
+        </div>
+
+        <div class="map-actions-group">
+            <button class="btn btn-sm btn-primary" onclick="centerOnRover()">
+                <i class="fa-solid fa-crosshairs"></i> Center on Rover
+            </button>
+            <button class="btn btn-sm btn-outline" onclick="fitAllMarkers()">
+                <i class="fa-solid fa-maximize"></i> Fit All Detections
+            </button>
+            <button class="btn btn-sm btn-outline" onclick="toggleTrail()">
+                <i class="fa-solid fa-route"></i> Toggle Trail
+            </button>
+        </div>
+
+        <div class="map-legend-box">
+            <h6>Detection Pins Legend:</h6>
+            <div class="legend-item"><span class="pin-symbol pin-rover"></span> Rover Position (Live)</div>
+            <div class="legend-item"><span class="pin-symbol pin-fire"></span> Fire Detection (Pi Siren)</div>
+            <div class="legend-item"><span class="pin-symbol pin-garbage"></span> Garbage & Trash</div>
+            <div class="legend-item"><span class="pin-symbol pin-bench"></span> College Benches</div>
+        </div>
+    </div>
+
+    <!-- LEAFLET MAP CANVAS CONTAINER -->
+    <div id="leaflet-map" class="map-canvas"></div>
+
+</div>
+
+<!-- LIGHTBOX INSPECTION MODAL -->
+<div id="capture-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3 id="modal-class-title">Captured Detection</h3>
+            <button class="btn-close" onclick="closeCaptureModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="image-compare-wrapper">
+                <div class="compare-toggles">
+                    <button id="toggle-annotated" class="toggle-btn active" onclick="switchModalImage('annotated')">
+                        <i class="fa-solid fa-draw-polygon"></i> Annotated with Boxes
+                    </button>
+                    <button id="toggle-raw" class="toggle-btn" onclick="switchModalImage('raw')">
+                        <i class="fa-solid fa-image"></i> Original Raw Frame
+                    </button>
+                </div>
+                <div class="modal-image-display">
+                    <img id="modal-display-img" src="" alt="Capture inspection">
+                </div>
+            </div>
+            <div class="modal-meta-grid">
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-tag"></i> Class:</span>
+                    <strong id="modal-meta-class" class="meta-val">Unknown</strong>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-chart-line"></i> Confidence:</span>
+                    <strong id="modal-meta-conf" class="meta-val">0%</strong>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-clock"></i> Timestamp:</span>
+                    <span id="modal-meta-time" class="meta-val">-</span>
+                </div>
+                <div class="meta-row">
+                    <span class="meta-label"><i class="fa-solid fa-location-dot"></i> Location:</span>
+                    <span id="modal-meta-location" class="meta-val">-</span>
+                </div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <a id="modal-download-btn" href="#" download class="btn btn-outline">
+                <i class="fa-solid fa-download"></i> Download Image
+            </a>
+            <button class="btn btn-secondary" onclick="closeCaptureModal()">Close</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="/static/js/map.js"></script>
+{% endblock %}

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SmartElex Tire & Vision Rover Controller</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="logo-icon">🤖</div>
+        <div>
+          <h1>SMARTELEX TIRE &amp; VISION CONTROLLER</h1>
+          <p class="subtitle">Rust Web Core &bull; Python Zero-Lag RTSP &bull; RPi4B lgpio &bull; Arduino Uno</p>
+        </div>
+      </div>
+      <div class="top-badges">
+        <div class="status-badge" id="cameraStatusBadge">
+          <span class="status-dot"></span>
+          <span id="cameraStatusText">CAM: CONNECTING...</span>
+        </div>
+        <div class="status-badge" id="statusBadge">
+          <span class="status-dot"></span>
+          <span id="statusText">ARDUINO: CONNECTING...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- FPV Zero-Lag Camera Section -->
+    <section class="card camera-card">
+      <div class="camera-header">
+        <div class="cam-title-group">
+          <h2 class="card-title">LIVE ZERO-LAG CAMERA VISION</h2>
+          <span class="hud-pill" id="hudChannelPill">CHANNEL 0 (2K)</span>
+          <span class="hud-pill latency-pill" id="hudLatencyPill">&lt; 30 ms</span>
+        </div>
+        <div class="camera-toolbar">
+          <div class="btn-group">
+            <button class="cam-btn active" id="btnModeSnapshot" title="Zero-buffer instant image refresh (No lag!)">⚡ Image Mode (Zero-Lag)</button>
+            <button class="cam-btn" id="btnModeStream" title="Continuous MJPEG stream">🎥 Stream Mode</button>
+          </div>
+          <button class="cam-btn" id="btnToggleChannel" title="Switch between Channel 0 (High Def) and Channel 1 (Ultra Fast)">⇄ Switch to Fast CH1</button>
+          <button class="cam-btn" id="btnSnapPhoto" title="Save snapshot to file">📸 Snapshot</button>
+          <button class="cam-btn" id="btnFullscreenCam" title="Fullscreen Vision">⛶ Fullscreen</button>
+        </div>
+      </div>
+
+      <div class="camera-viewport-wrapper" id="cameraViewport">
+        <!-- Live Video Element -->
+        <img id="cameraFeed" src="/api/camera/snapshot" alt="Live Camera Stream">
+        
+        <!-- Loading / Reconnect Overlay -->
+        <div class="camera-overlay-offline" id="cameraOffline">
+          <div class="spinner"></div>
+          <span id="cameraOfflineText">Connecting to RTSP Stream (rtsp://10.174.197.94:5543)...</span>
+        </div>
+
+        <!-- Camera HUD Overlays -->
+        <div class="hud-top-left">
+          <span class="hud-rec-dot"></span>
+          <span class="hud-text">LIVE RTSP</span>
+          <span class="hud-text" id="hudResolution">2304x1296</span>
+          <span class="hud-text" id="hudFps">0.0 FPS</span>
+        </div>
+
+        <div class="hud-top-right">
+          <span class="hud-tag" id="hudMotionBadge">STOPPED</span>
+          <span class="hud-tag alert-tag" id="hudSirenBadge" style="display:none;">🚨 SIREN ACTIVE</span>
+        </div>
+
+        <div class="hud-bottom-left">
+          <div class="hud-proximity-badge" id="hudProximityBadge">
+            <span class="radar-ping"></span>
+            <span id="hudDistanceText">RADAR: -- cm</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Control Grid -->
+    <main class="control-grid">
+      <!-- Column 1: Speed, Telemetry & Ultrasonic Radar -->
+      <section class="card hud-card">
+        <h2 class="card-title">TELEMETRY &amp; SPEED</h2>
+        
+        <div class="gauge-container">
+          <div class="speed-readout">
+            <span class="speed-number" id="speedDisplay">180</span>
+            <span class="speed-unit">PWM / 255</span>
+          </div>
+          <div class="speed-percentage" id="speedPercent">70% SPEED</div>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-labels">
+            <span>50 (MIN)</span>
+            <span>POWER LEVEL</span>
+            <span>255 (MAX)</span>
+          </div>
+          <input type="range" id="speedSlider" min="50" max="255" value="180" class="neon-slider">
+          <div class="preset-buttons">
+            <button class="preset-btn" data-speed="100">CRAWL (100)</button>
+            <button class="preset-btn active" data-speed="180">CRUISE (180)</button>
+            <button class="preset-btn" data-speed="255">TURBO (255)</button>
+          </div>
+        </div>
+
+        <!-- Vehicle Steering Mode -->
+        <div class="mode-tuning-section">
+          <div class="tuning-header">
+            <span class="tuning-title">🚗 VEHICLE / STEERING MODE</span>
+            <span class="mode-indicator" id="currentSteerBadge">DIFF SPIN</span>
+          </div>
+          <select id="steerSelect" class="neon-select">
+            <option value="1">Mode 1: Single Tire (Left=CCW, Right=CW)</option>
+            <option value="2" selected>Mode 2: 2-Wheel Robot (Differential Spin)</option>
+            <option value="3">Mode 3: 2-Wheel Robot (Pivot Turn)</option>
+          </select>
+
+          <div class="tuning-buttons">
+            <button class="tune-btn" id="btnInvertDir" title="Flip forward/backward direction">🔄 Invert Polarity</button>
+            <button class="tune-btn test-back-btn" id="btnTestDrive" title="Test Drive Forward for 1 second">▶ Test Drive (1s)</button>
+          </div>
+        </div>
+
+        <!-- Motor Power Balance / Trim -->
+        <div class="mode-tuning-section balance-tuning-section">
+          <div class="tuning-header">
+            <span class="tuning-title">⚖️ MOTOR POWER BALANCE (L / R)</span>
+            <span class="mode-indicator balance-indicator" id="currentBalanceBadge">+20% RIGHT BOOST</span>
+          </div>
+          <div class="slider-group" style="margin-top: 4px;">
+            <div class="slider-labels">
+              <span style="color: var(--accent-cyan); font-weight: bold;">-50% (L+)</span>
+              <span id="balanceValueDisplay" style="color: var(--accent-green); font-weight: bold;">+20% RIGHT BOOST</span>
+              <span style="color: var(--accent-yellow); font-weight: bold;">+50% (R+)</span>
+            </div>
+            <input type="range" id="balanceSlider" min="-50" max="50" value="20" class="neon-slider balance-slider">
+            <div class="preset-buttons balance-preset-buttons" style="grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px;">
+              <button class="preset-btn balance-preset" data-balance="0">0%</button>
+              <button class="preset-btn balance-preset" data-balance="10">+10%</button>
+              <button class="preset-btn balance-preset active" data-balance="20">+20%</button>
+              <button class="preset-btn balance-preset" data-balance="30">+30%</button>
+              <button class="preset-btn balance-preset" data-balance="40">+40%</button>
+            </div>
+          </div>
+          <div class="balance-hint" style="margin-top: 8px; font-size: 0.75rem; color: var(--text-muted); text-align: center;">
+            💡 <i>Fixes right-pull: Boosts Right motor &amp; trims Left motor for straight driving.</i>
+          </div>
+        </div>
+
+        <!-- Ultrasonic Proximity Radar Section -->
+        <div class="ultrasonic-section">
+          <div class="ultrasonic-header">
+            <span class="tuning-title">📡 ULTRASONIC SENSOR (HC-SR04)</span>
+            <span class="alert-pill clear" id="ultraAlertPill">PATH CLEAR</span>
+          </div>
+
+          <div class="ultrasonic-readout">
+            <div class="distance-box">
+              <span class="dist-num" id="ultraDistCm">--</span>
+              <span class="dist-unit">CM</span>
+            </div>
+            <div class="dist-divider">/</div>
+            <div class="distance-box">
+              <span class="dist-num sub" id="ultraDistIn">--</span>
+              <span class="dist-unit">IN</span>
+            </div>
+          </div>
+
+          <!-- Proximity Bar Gauge -->
+          <div class="proximity-bar-container">
+            <div class="proximity-bar" id="proximityBar" style="width: 100%;"></div>
+          </div>
+
+          <div class="ultra-options">
+            <label class="toggle-label small">
+              <input type="checkbox" id="autoStopToggle" checked>
+              <span class="toggle-slider"></span>
+              <span class="toggle-text">🚨 Obstacle Auto-Brake (&lt;20cm)</span>
+            </label>
+            <span class="pin-hint" id="ultraPinHint">TRIG: BCM 23 &bull; ECHO: BCM 24</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Column 2: Motion Pad & Siren Hardware Relay -->
+      <section class="card dpad-card">
+        <div class="dpad-header">
+          <h2 class="card-title">MOTION PAD</h2>
+          <div class="mode-toggle">
+            <label class="toggle-label" title="When OFF: Click direction to drive, Click STOP to halt. When ON: Hold button/key to drive, release to stop.">
+              <input type="checkbox" id="holdModeToggle">
+              <span class="toggle-slider"></span>
+              <span class="toggle-text">Hold-to-Move</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="dpad-wrapper">
+          <div class="dpad-grid">
+            <button class="dir-btn up-btn" id="btnForward" data-cmd="F" title="Forward (W or Up Arrow)">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
+                <path d="M12 4l-8 8h5v8h6v-8h5z"/>
+              </svg>
+              <span>FORWARD [W]</span>
+            </button>
+
+            <button class="dir-btn left-btn" id="btnLeft" data-cmd="L" title="Turn Left (A or Left Arrow)">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
+                <path d="M4 12l8-8v5h8v6h-8v5z"/>
+              </svg>
+              <span>LEFT [A]</span>
+            </button>
+
+            <button class="stop-btn" id="btnStop" data-cmd="S" title="Emergency Stop (Space)">
+              <div class="stop-inner">
+                <span>STOP</span>
+                <small>[SPACE]</small>
+              </div>
+            </button>
+
+            <button class="dir-btn right-btn" id="btnRight" data-cmd="R" title="Turn Right (D or Right Arrow)">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
+                <path d="M20 12l-8-8v5H4v6h8v5z"/>
+              </svg>
+              <span>RIGHT [D]</span>
+            </button>
+
+            <button class="dir-btn down-btn" id="btnBackward" data-cmd="B" title="Backward (S or Down Arrow)">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="currentColor">
+                <path d="M12 20l8-8h-5V4H9v8H4z"/>
+              </svg>
+              <span>BACKWARD [S]</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="keyboard-hint">
+          <span>⌨️ <b>[W]</b>=Fwd &bull; <b>[S]</b>=Back &bull; <b>[A]</b>=Left &bull; <b>[D]</b>=Right &bull; <b>[Space]</b>=Stop &bull; <b>[P]</b>=Pulse Siren</span>
+        </div>
+
+        <!-- Siren Relay Controller Card -->
+        <div class="siren-section" id="sirenCard">
+          <div class="siren-header">
+            <span class="tuning-title">🚨 BUZZER / SIREN (Pins 10, 14, 15, 18, 22)</span>
+            <span class="siren-status-pill off" id="sirenStatusPill">BUZZER SILENT (OFF)</span>
+          </div>
+
+          <div style="margin: 4px 0 10px 0; font-size: 0.8rem; color: #94a3b8; display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.4); padding: 6px 10px; border-radius: 6px;">
+            <span>🔊 <b>Proximity Auto-Beep:</b></span>
+            <span style="color: #38bdf8; font-weight: 600;">ACTIVE (&le; 30cm)</span>
+          </div>
+
+          <div class="siren-pulse-btn-container">
+            <button class="siren-pulse-btn" id="btnSirenPulse">
+              <span class="siren-pulse-icon">🔥</span>
+              <span class="siren-pulse-label">TEST BUZZER PULSE (2.5s)</span>
+              <span class="siren-pulse-sub">[Press P]</span>
+            </button>
+          </div>
+
+          <div class="siren-controls-grid">
+            <button class="siren-action-btn on" id="btnSirenOn">⚡ BUZZER ON</button>
+            <button class="siren-action-btn off" id="btnSirenOff">🛑 BUZZER OFF</button>
+            <button class="siren-polarity-btn" id="btnSirenPolarity" title="Toggle between Active-HIGH (Standard Buzzer) and Active-LOW (Songle Relay)">
+              Signal: <b id="sirenPolarityText">Active-HIGH (3.3V)</b>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Column 3: Virtual Joystick & Live Logs -->
+      <section class="card terminal-card">
+        <h2 class="card-title">VIRTUAL JOYSTICK &amp; LOGS</h2>
+
+        <div class="joystick-container">
+          <canvas id="joystickCanvas" width="220" height="220"></canvas>
+          <div class="joystick-instruction">Drag puck to steer &bull; Release to stop</div>
+        </div>
+
+        <div class="hud-stats-mini">
+          <div class="stat-box-mini">
+            <span class="stat-label">SERIAL PORT</span>
+            <span class="stat-value" id="hudPort">/dev/ttyUSB0</span>
+          </div>
+          <div class="stat-box-mini">
+            <span class="stat-label">MOTION</span>
+            <span class="stat-value highlight" id="hudState">STOPPED</span>
+          </div>
+          <div class="stat-box-mini">
+            <span class="stat-label">DISTANCE</span>
+            <span class="stat-value" id="hudUltra">-- cm</span>
+          </div>
+        </div>
+
+        <div class="terminal-container">
+          <div class="terminal-bar">
+            <span>SYSTEM &amp; SERIAL LOG</span>
+            <button class="clear-btn" id="btnClearLog">CLEAR</button>
+          </div>
+          <div class="terminal-screen" id="logScreen">
+            <div class="log-entry sys">[SYSTEM] Connecting to controller backend...</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bottom-bar">
+      <span>SmartElex Uno &bull; Raspberry Pi 4B &bull; RTSP 10.174.197.94</span>
+      <div class="footer-links">
+        <button class="info-btn" id="btnWiringGuide">📋 Pinout &amp; Wiring Guide</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Wiring Guide Modal -->
+  <div class="modal" id="wiringModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>SmartElex Tire, Relay &amp; Camera Hardware Guide</h3>
+        <button class="close-modal" id="btnCloseModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <h4>1. SmartElex Motor Driver (Arduino Uno Pins)</h4>
+        <table class="pin-table">
+          <tr><th>SmartElex Driver</th><th>Arduino Uno Pin</th><th>Function</th></tr>
+          <tr><td>PWM1</td><td><b>Pin 9</b> (PWM)</td><td>Motor 1 Speed</td></tr>
+          <tr><td>DIR1</td><td><b>Pin 8</b> (Digital)</td><td>Motor 1 Direction</td></tr>
+          <tr><td>PWM2</td><td><b>Pin 10</b> (PWM)</td><td>Motor 2 Speed</td></tr>
+          <tr><td>DIR2</td><td><b>Pin 11</b> (Digital)</td><td>Motor 2 Direction</td></tr>
+          <tr><td>GND</td><td><b>GND</b></td><td>Logic Ground (Must connect!)</td></tr>
+        </table>
+
+        <h4>2. Siren Hardware Relay (Raspberry Pi 40-Pin Header)</h4>
+        <table class="pin-table">
+          <tr><th>Relay Signal</th><th>RPi Header Pin</th><th>BCM GPIO</th><th>Function</th></tr>
+          <tr><td>Signal 1</td><td>Header Pin 10 or 19</td><td><b>BCM 15 / BCM 10</b></td><td>Siren Relay Trigger</td></tr>
+          <tr><td>Signal 2</td><td>Header Pin 8</td><td><b>BCM 14</b></td><td>Siren Relay Trigger</td></tr>
+          <tr><td>Power (VCC)</td><td>Header Pin 2 or 4</td><td><b>5V DC</b></td><td>Relay Coil Power</td></tr>
+          <tr><td>Ground (GND)</td><td>Header Pin 6, 9, 14, 20</td><td><b>GND</b></td><td>Common Ground</td></tr>
+        </table>
+
+        <h4>3. Ultrasonic Sensor (HC-SR04 on Raspberry Pi)</h4>
+        <table class="pin-table">
+          <tr><th>HC-SR04 Pin</th><th>RPi Header Pin</th><th>BCM GPIO</th><th>Notes</th></tr>
+          <tr><td>VCC</td><td>Header Pin 2 or 4</td><td><b>5V DC</b></td><td>Sensor Power</td></tr>
+          <tr><td>TRIG</td><td>Header Pin 16</td><td><b>BCM 23</b></td><td>Trigger Pulse (10us)</td></tr>
+          <tr><td>ECHO</td><td>Header Pin 18</td><td><b>BCM 24</b></td><td>Echo Input (via voltage divider)</td></tr>
+          <tr><td>GND</td><td>Header Pin 6 or 20</td><td><b>GND</b></td><td>Common Ground</td></tr>
+        </table>
+
+        <h4>4. Camera RTSP Stream Configuration</h4>
+        <p class="modal-note">
+          <b>Stream URI:</b> <code>rtsp://admin:saksham929@10.174.197.94:5543/live/channel0</code> (2K 2304x1296)<br>
+          <b>Fast Sub-stream:</b> <code>rtsp://admin:saksham929@10.174.197.94:5543/live/channel1</code> (640x360 @ 20+ FPS, &lt; 30ms latency)
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

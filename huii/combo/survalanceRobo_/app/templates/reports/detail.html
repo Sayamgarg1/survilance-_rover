@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Report {{ report.reference_code }}{% endblock %}
+
+{% block content %}
+<section>
+  <div class="section-header">
+    <div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">
+        <h1 class="mono" style="margin:0;">{{ report.reference_code }}</h1>
+        <span class="badge {{ report.status | status_badge }}">{{ report.status }}</span>
+        {% if report.is_withdrawn %}
+          <span class="badge badge-rose">Withdrawn by Submitter</span>
+        {% endif %}
+      </div>
+      <p class="field-hint" style="margin:0;">
+        Submitted {{ report.created_at | format_dt }} · Your Anonymised Ref: <span class="mono">{{ current_user.anon_id }}</span>
+      </p>
+    </div>
+    <div class="cta-row">
+      {% if can_edit %}
+        <a class="btn btn-secondary" href="/reports/{{ report.id }}/edit">Edit Report</a>
+      {% endif %}
+      {% if can_withdraw %}
+        <form method="post" action="/reports/{{ report.id }}/withdraw" style="display:inline;" data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="btn btn-danger" data-loading-text="Withdrawing...">Withdraw Report</button>
+        </form>
+      {% endif %}
+      <a class="btn btn-secondary" href="/my-reports">&larr; My Reports</a>
+    </div>
+  </div>
+
+  {% if notice %}
+    <div class="alert alert-success" role="status">{{ notice }}</div>
+  {% endif %}
+
+  <div class="detail-grid">
+    <div style="display:grid; gap:20px;">
+      <div class="card card-wave-top">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+          <span class="badge badge-indigo">{{ report.report_type | capitalize }}</span>
+          <span class="badge badge-info">{{ report.category | title }}</span>
+          {% if report.assigned_to %}
+            <span class="badge badge-cyan">Assigned: {{ report.assigned_to }}</span>
+          {% endif %}
+        </div>
+
+        <h2>Description</h2>
+        <p style="white-space: pre-wrap; color: var(--text-primary); margin-bottom: 20px;">{{ report.description }}</p>
+
+        <div class="form-grid" style="border-top: 1px solid var(--border-subtle); padding-top: 16px;">
+          <div>
+            <div class="stat-label">Building</div>
+            <div>{{ report.building }}</div>
+          </div>
+          <div>
+            <div class="stat-label">Floor</div>
+            <div>{{ report.floor }}</div>
+          </div>
+          <div>
+            <div class="stat-label">Specific Location</div>
+            <div>{{ report.location_text }}</div>
+          </div>
+          <div>
+            <div class="stat-label">Person / Office About</div>
+            <div>{{ report.about or "—" }}</div>
+          </div>
+        </div>
+
+        {% if report.image_filename %}
+          <div style="margin-top: 24px; border-top: 1px solid var(--border-subtle); padding-top: 18px;">
+            <h3>Uploaded Evidence (EXIF Stripped)</h3>
+            <img
+              class="evidence-preview"
+              src="/reports/{{ report.id }}/image"
+              alt="Uploaded attachment for report {{ report.reference_code }}"
+            />
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <h2>Updates from CampusCare Staff</h2>
+        {% if public_notes %}
+          <div style="display:grid; gap:12px;">
+            {% for note in public_notes %}
+              <div style="padding: 14px; border-radius: 10px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,0.03);">
+                <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;" class="field-hint">
+                  <strong>{{ note.author_label }}</strong>
+                  <span>{{ note.created_at | format_dt }}</span>
+                </div>
+                <p style="margin:0; white-space: pre-wrap;">{{ note.body }}</p>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="field-hint" style="margin:0;">
+            No staff updates posted yet. You will see responses here as your report is reviewed.
+          </p>
+        {% endif %}
+      </div>
+
+      {% if inspection_summaries %}
+        <div class="card">
+          <h2>Field Inspection Status</h2>
+          <div style="display:grid; gap:12px;">
+            {% for insp in inspection_summaries %}
+              <div style="padding: 14px; border-radius: 10px; border: 1px solid var(--border-subtle); background: rgba(34,211,238,0.05);">
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px;">
+                  <span class="mono">{{ insp.job_code }}</span>
+                  <span class="badge {{ insp.status | robot_job_badge }}">{{ insp.status | robot_job_label }}</span>
+                  {% if insp.is_simulated %}
+                    <span class="badge badge-amber">SIMULATED</span>
+                  {% endif %}
+                </div>
+                <p style="margin:0;">{{ insp.summary_text }}</p>
+                {% if insp.review_outcome_text %}
+                  <p style="margin:6px 0 0; color:var(--accent-emerald); font-weight:600;">
+                    {{ insp.review_outcome_text }}
+                  </p>
+                {% endif %}
+                <div class="field-hint" style="margin-top:4px;">Updated {{ insp.updated_at | format_dt }}</div>
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+    </div>
+
+    <aside class="card">
+      <h2>Status History</h2>
+      <p class="field-hint" style="margin-bottom: 18px;">
+        Recorded transitions with timestamp and reviewer role.
+      </p>
+      <ol class="timeline">
+        {% for entry in report.status_history %}
+          <li class="timeline-item">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <span class="badge {{ entry.new_status | status_badge }}">{{ entry.new_status }}</span>
+              <span class="field-hint">{{ entry.changed_at | format_dt }}</span>
+            </div>
+            <div class="field-hint" style="margin-top: 6px;">
+              Updated by: <strong>{{ entry.changed_by_role_label }}</strong>
+              {% if entry.old_status %}
+                (from {{ entry.old_status }})
+              {% endif %}
+            </div>
+            {% if entry.note %}
+              <p style="margin: 6px 0 0; font-size: 0.9rem; color: var(--text-secondary);">
+                {{ entry.note }}
+              </p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+    </aside>
+  </div>
+</section>
+{% endblock %}

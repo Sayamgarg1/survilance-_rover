@@ -1,0 +1,589 @@
+{% extends "base.html" %}
+{% block title %}Admin Review · {{ report.reference_code }}{% endblock %}
+
+{% block content %}
+<section>
+  <div class="section-header">
+    <div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+        <h1 class="mono" style="margin:0;">{{ report.reference_code }}</h1>
+        <span class="badge {{ report.status | status_badge }}">{{ report.status }}</span>
+        <span class="badge {{ report.priority | priority_badge }}">{{ report.priority }}</span>
+        {% if report.is_withdrawn %}
+          <span class="badge badge-rose">Withdrawn by Submitter</span>
+        {% endif %}
+      </div>
+      <p class="field-hint" style="margin:0;">
+        Anonymised Reporter: <span class="mono">{{ report.author.anon_id }}</span> ·
+        Submitted {{ report.created_at | format_dt }}
+        {% if report.duplicate_group %}
+          · Group <span class="mono">{{ report.duplicate_group.group_code }}</span>
+        {% endif %}
+      </p>
+    </div>
+    <a class="btn btn-secondary" href="/admin">&larr; Back to Admin Dashboard</a>
+  </div>
+
+  {% if notice %}
+    <div class="alert alert-success" role="status">{{ notice }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="alert alert-danger" role="alert">{{ error }}</div>
+  {% endif %}
+
+  <div class="detail-grid">
+    <!-- Left Column: Report Info, Triage Recommendation, Robot Inspection & Notes -->
+    <div style="display:grid; gap:20px;">
+      <div class="card card-wave-top">
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+          <span class="badge badge-indigo">{{ report.report_type | capitalize }}</span>
+          <span class="badge badge-info">{{ report.category | title }}</span>
+          <span class="badge badge-cyan">Assigned: {{ report.assigned_to or "Unassigned" }}</span>
+        </div>
+
+        <h2>Submission Description</h2>
+        <p style="white-space:pre-wrap;">{{ report.description }}</p>
+
+        <div class="form-grid" style="border-top:1px solid var(--border-subtle); padding-top:14px;">
+          <div>
+            <div class="stat-label">Building</div>
+            <div>{{ report.building }}</div>
+          </div>
+          <div>
+            <div class="stat-label">Floor</div>
+            <div>{{ report.floor }}</div>
+          </div>
+          <div>
+            <div class="stat-label">Specific Location</div>
+            <div>{{ report.location_text }}</div>
+          </div>
+          <div>
+            <div class="stat-label">GPS Coordinates (Dispatched Target)</div>
+            <div style="color: #38bdf8; font-weight: 600;">
+              {% if report.latitude and report.longitude %}
+                📍 {{ "%.6f"|format(report.latitude) }}° N, {{ "%.6f"|format(report.longitude) }}° E
+                <span class="field-hint" style="display:inline; margin-left:4px;">(±{{ report.gps_accuracy or 3.0 }}m)</span>
+              {% else %}
+                <span class="field-hint">Auto-assigned campus coordinates</span>
+              {% endif %}
+            </div>
+          </div>
+          <div>
+            <div class="stat-label">Person / Office About</div>
+            <div>{{ report.about or "—" }}</div>
+          </div>
+        </div>
+
+        {% if report.image_filename %}
+          <div style="margin-top:20px; border-top:1px solid var(--border-subtle); padding-top:16px;">
+            <h3>Submitter Attachment (EXIF Stripped)</h3>
+            <img
+              class="evidence-preview"
+              src="/reports/{{ report.id }}/image"
+              alt="Attachment for {{ report.reference_code }}"
+            />
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Automated Triage Recommendation -->
+      <div class="card">
+        <h2>Automated Triage Recommendation</h2>
+        <p class="field-hint">
+          All automated outputs are labeled <strong>Recommendation</strong> and never treated as confirmed fact.
+        </p>
+        <div class="form-grid">
+          <div>
+            <div class="stat-label">Recommended Category</div>
+            <div>
+              <strong>{{ (report.recommended_category or report.category) | title }}</strong>
+              <span class="badge badge-indigo">{{ report.recommendation_confidence or "N/A" }} confidence</span>
+            </div>
+          </div>
+          <div>
+            <div class="stat-label">Urgency Recommendation</div>
+            <div>
+              {% if report.recommended_urgent %}
+                <span class="badge badge-rose">Urgent Flagged</span>
+              {% else %}
+                <span class="badge badge-info">Standard Priority</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% if report.urgency_reason %}
+          <div class="alert alert-emergency" style="margin-top:14px; margin-bottom:0;">
+            {{ report.urgency_reason }}
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Raspberry Pi Robot Inspection Panel -->
+      <div
+        class="card"
+        data-robot-poll-url="/admin/reports/{{ report.id }}/robot-status"
+      >
+        <h2>Raspberry Pi Camera Inspection &amp; Evidence Review</h2>
+        <p class="field-hint">
+          Admin dispatches request with target GPS coordinates ({{ "%.6f"|format(report.latitude or 32.0862) }}° N, {{ "%.6f"|format(report.longitude or 76.3540) }}° E) at {{ report.building }} ({{ report.location_text }}).
+          Robot maps road path, navigates around obstacles using camera and ultrasonic distance sensors, and captures a verification 360° photo set for human verification.
+        </p>
+
+        <form method="post" action="/admin/reports/{{ report.id }}/robot-inspect" data-loading-form style="margin-bottom:20px;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="device_id">Select Robot Unit</label>
+              <select id="device_id" name="device_id" required>
+                {% for dv in device_views %}
+                  <option value="{{ dv.device.id }}">
+                    {{ dv.label }} — {% if dv.supports_report_building %}Building Supported{% else %}Building Not Supported{% endif %}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="instructions">Operator / Camera Instructions</label>
+              <input
+                id="instructions"
+                name="instructions"
+                type="text"
+                placeholder="Dispatch to exact GPS and capture full 360° photo set"
+              />
+            </div>
+          </div>
+
+          {% if simulator_mode %}
+            <div class="form-grid" style="align-items:end; margin-bottom:14px;">
+              <div class="checkbox-row" style="margin:0;">
+                <input id="auto_simulate" name="auto_simulate" type="checkbox" value="1" checked />
+                <label for="auto_simulate" style="font-weight:500; font-size:0.88rem;">
+                  Run automatically if dispatching a <strong>SIMULATED</strong> unit (labeled SIMULATED).
+                </label>
+              </div>
+              <div class="form-group" style="margin:0;">
+                <label for="sim_mode">Simulator Execution Mode</label>
+                <select id="sim_mode" name="sim_mode">
+                  <option value="live" selected>Live Step-by-Step Transit (~5s): Accept &rarr; Exact Location &rarr; 360° Photo Sent</option>
+                  <option value="instant">Instant Simulated Capture (Photos Ready Immediately)</option>
+                </select>
+              </div>
+            </div>
+          {% endif %}
+
+          <button type="submit" class="btn btn-primary" data-loading-text="Dispatching to GPS...">
+            🚀 Dispatch Robot via Arduino SmartElex &amp; Capture Photos
+          </button>
+        </form>
+
+        <!-- Inspection Attempts & Evidence -->
+        {% if report.inspection_jobs %}
+          <script id="robot-jobs-snapshot" type="application/json">
+            [
+              {% for job in report.inspection_jobs %}
+                {"id": {{ job.id }}, "status": {{ job.status | tojson }}, "evidence_count": {{ job.evidence_images | length }}}{% if not loop.last %},{% endif %}
+              {% endfor %}
+            ]
+          </script>
+          <div style="display:grid; gap:16px;">
+            {% for job in report.inspection_jobs %}
+              {% set step_rank = {
+                "queued": 1,
+                "accepted": 2,
+                "travelling": 3,
+                "in_progress": 4,
+                "evidence_uploaded": 5
+              }.get(job.status, 0) %}
+              <div style="padding:16px; border-radius:12px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.03);">
+                <div class="report-card-top" style="margin-bottom:8px;">
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <strong class="mono">{{ job.job_code }}</strong>
+                    <span class="badge badge-indigo">Attempt #{{ job.attempt_number }}</span>
+                    <span class="badge {{ job.status | robot_job_badge }}">{{ job.status | robot_job_label }}</span>
+                    {% if job.is_simulated %}
+                      <span class="badge badge-amber">SIMULATED ACTIVITY</span>
+                    {% endif %}
+                  </div>
+                  <span class="field-hint">{{ job.created_at | format_dt }}</span>
+                </div>
+
+                {% if job.status not in ["failed", "cancelled"] %}
+                  <ol class="mission-steps" aria-label="Robot inspection stages">
+                    <li class="mission-step {% if step_rank >= 1 %}is-done{% endif %} {% if step_rank == 1 %}is-active{% endif %}">1. Requested</li>
+                    <li class="mission-step {% if step_rank >= 2 %}is-done{% endif %} {% if step_rank == 2 %}is-active{% endif %}">2. Accepted</li>
+                    <li class="mission-step {% if step_rank >= 3 %}is-done{% endif %} {% if step_rank == 3 %}is-active{% endif %}">3. Exact Location</li>
+                    <li class="mission-step {% if step_rank >= 4 %}is-done{% endif %} {% if step_rank == 4 %}is-active{% endif %}">4. Capturing Photo</li>
+                    <li class="mission-step {% if step_rank >= 5 %}is-done{% endif %} {% if step_rank == 5 and not job.review_outcome %}is-active{% endif %}">5. Photo Sent to Admin</li>
+                  </ol>
+                {% endif %}
+
+                <div class="field-hint" style="margin-bottom:6px;">
+                  <strong>Target Exact Location:</strong> {{ report.building }} &rarr; {{ report.floor }} &rarr; {{ report.location_text }}
+                </div>
+                <div class="field-hint" style="margin-bottom:8px;">
+                  Device: <strong>{{ job.device.name }}</strong> (<span class="mono">{{ job.device.device_uid }}</span>)
+                </div>
+                {% if job.instructions %}
+                  <div class="field-hint"><strong>Instructions:</strong> {{ job.instructions }}</div>
+                {% endif %}
+                {% if job.device_notes %}
+                  <div class="field-hint" style="margin-top:4px;"><strong>Robot Telemetry / Notes:</strong> {{ job.device_notes }}</div>
+                {% endif %}
+                {% if job.error_message %}
+                  <div class="alert alert-danger" style="margin-top:8px;">{{ job.error_message }}</div>
+                {% endif %}
+
+                <!-- Job Control Actions -->
+                <div class="cta-row" style="margin-top:10px;">
+                  {% if job.status == "queued" and job.is_simulated and simulator_mode %}
+                    <form method="post" action="/admin/robot-jobs/{{ job.id }}/simulate-live">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <button type="submit" class="btn btn-primary btn-sm">Launch Live Transit (~5s)</button>
+                    </form>
+                    <form method="post" action="/admin/robot-jobs/{{ job.id }}/simulate">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <button type="submit" class="btn btn-secondary btn-sm">Instant Capture</button>
+                    </form>
+                  {% endif %}
+                  {% if job.status in ["queued", "accepted", "travelling", "in_progress"] %}
+                    <form method="post" action="/admin/robot-jobs/{{ job.id }}/cancel">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <button type="submit" class="btn btn-danger btn-sm">Cancel Job</button>
+                    </form>
+                  {% endif %}
+                  {% if job.status in ["failed", "cancelled"] %}
+                    <form method="post" action="/admin/robot-jobs/{{ job.id }}/retry">
+                      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                      <button type="submit" class="btn btn-secondary btn-sm">Retry Inspection</button>
+                    </form>
+                  {% endif %}
+                </div>
+
+                {% if job.audits %}
+                  <details style="margin-top:10px;">
+                    <summary class="field-hint" style="cursor:pointer;">Robot Mission Audit Log ({{ job.audits | length }} events)</summary>
+                    <ul class="timeline" style="margin-top:10px;">
+                      {% for aud in job.audits %}
+                        <li class="timeline-item">
+                          <div class="field-hint">
+                            <strong>{{ aud.actor_label }}</strong> · <span class="mono">{{ aud.action }}</span> · {{ aud.created_at | format_dt }}
+                          </div>
+                          {% if aud.details %}
+                            <div style="font-size:0.86rem; color:var(--text-secondary);">{{ aud.details }}</div>
+                          {% endif %}
+                        </li>
+                      {% endfor %}
+                    </ul>
+                  </details>
+                {% endif %}
+
+                <!-- 360° Camera Evidence Viewer & Human Review -->
+                {% if job.evidence_images %}
+                  <div class="photo-viewer-360 card" style="margin-top:16px; background: rgba(10, 14, 30, 0.7); border: 1px solid rgba(124, 58, 237, 0.4); padding: 1.25rem;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                      <div>
+                        <h4 style="margin:0; color:#a78bfa; display:flex; align-items:center; gap:8px;">
+                          <span>🔄</span>
+                          360° Multi-Angle Inspection Photos ({{ job.evidence_images | length }} frames)
+                        </h4>
+                        <span class="field-hint" style="color:#94a3b8;">
+                          Full spherical coverage sent to Admin from GPS ({{ "%.6f"|format(report.latitude or 32.0862) }}°, {{ "%.6f"|format(report.longitude or 76.3540) }}°). Click any angle or rotate:
+                        </span>
+                      </div>
+                      <button type="button" class="btn btn-secondary btn-sm btn-rotate-360" data-job-id="{{ job.id }}" style="border-color:#38bdf8; color:#38bdf8;">
+                        🔄 Auto-Rotate 360°
+                      </button>
+                    </div>
+
+                    <!-- Angle Selection Tabs -->
+                    <div class="tabs-360" id="tabs-360-{{ job.id }}" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+                      {% for img in job.evidence_images %}
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-angle-tab {% if loop.first %}btn-primary is-active{% else %}btn-secondary{% endif %}"
+                          data-job-id="{{ job.id }}"
+                          data-img-index="{{ loop.index0 }}"
+                          data-src="/admin/robot-jobs/{{ job.id }}/evidence/{{ img.id }}"
+                          data-angle="{{ img.view_angle or ('Frame #' ~ loop.index) }}"
+                          data-caption="{{ img.caption or '' }}"
+                          style="font-size:0.8rem; padding:0.35rem 0.75rem;"
+                        >
+                          {{ img.view_angle or ('Frame ' ~ loop.index) }}
+                        </button>
+                      {% endfor %}
+                    </div>
+
+                    <!-- Main Active 360 Viewport -->
+                    {% set first_img = job.evidence_images[0] %}
+                    <div class="viewport-360-container" style="position:relative; text-align:center; background:#000; border-radius:8px; overflow:hidden; border:1px solid #334155;">
+                      <img
+                        id="viewer-main-img-{{ job.id }}"
+                        src="/admin/robot-jobs/{{ job.id }}/evidence/{{ first_img.id }}"
+                        alt="360 view angle"
+                        style="width:100%; max-height:480px; object-fit:contain; display:block; margin:0 auto;"
+                      />
+                      <div id="viewer-badge-{{ job.id }}" style="position:absolute; top:12px; left:12px; background:rgba(15, 23, 42, 0.85); backdrop-filter:blur(4px); padding:4px 10px; border-radius:6px; border:1px solid #7c3aed; color:#fff; font-size:0.82rem; font-weight:600;">
+                        {{ first_img.view_angle or "0° North" }}
+                      </div>
+                      <div id="viewer-caption-{{ job.id }}" style="position:absolute; bottom:8px; left:12px; right:12px; background:rgba(15, 23, 42, 0.85); backdrop-filter:blur(4px); padding:4px 10px; border-radius:6px; color:#cbd5e1; font-size:0.78rem; text-align:left;">
+                        {{ first_img.caption }}
+                      </div>
+                    </div>
+
+                    <!-- Thumbnails Row -->
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin-top:12px;">
+                      {% for img in job.evidence_images %}
+                        <div
+                          class="thumb-item-360"
+                          data-job-id="{{ job.id }}"
+                          data-img-index="{{ loop.index0 }}"
+                          data-src="/admin/robot-jobs/{{ job.id }}/evidence/{{ img.id }}"
+                          data-angle="{{ img.view_angle or ('Frame #' ~ loop.index) }}"
+                          data-caption="{{ img.caption or '' }}"
+                          style="cursor:pointer; border:2px solid {% if loop.first %}#38bdf8{% else %}transparent{% endif %}; border-radius:6px; overflow:hidden; transition:border-color 0.2s;"
+                        >
+                          <img
+                            src="/admin/robot-jobs/{{ job.id }}/evidence/{{ img.id }}"
+                            alt="Thumb {{ loop.index }}"
+                            style="width:100%; height:65px; object-fit:cover; display:block;"
+                          />
+                          <div style="font-size:0.7rem; color:#94a3b8; padding:2px 4px; background:rgba(0,0,0,0.6); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                            {{ img.view_angle or ('Frame ' ~ loop.index) }}
+                          </div>
+                        </div>
+                      {% endfor %}
+                    </div>
+                  </div>
+                {% endif %}
+
+                {% if job.status == "evidence_uploaded" %}
+                  <div style="margin-top:14px; border-top:1px solid var(--border-subtle); padding-top:14px;">
+                    {% if job.review_outcome %}
+                      <div class="alert alert-success" style="margin-bottom:0;">
+                        <strong>Human Verification Recorded:</strong> {{ job.review_outcome | review_outcome_label }}
+                        ({{ job.reviewed_at | format_dt }}) — {{ job.review_notes }}
+                      </div>
+                    {% else %}
+                      <div class="alert alert-info">
+                        <strong>Evidence received, review required:</strong> A human administrator must review the images
+                        above and record the verification outcome.
+                      </div>
+                      <form method="post" action="/admin/robot-jobs/{{ job.id }}/review" data-loading-form>
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                        <div class="form-grid">
+                          <div class="form-group">
+                            <label for="outcome-{{ job.id }}">Human Outcome</label>
+                            <select id="outcome-{{ job.id }}" name="outcome" required>
+                              {% for val, lbl in review_outcomes %}
+                                <option value="{{ val }}">{{ lbl }}</option>
+                              {% endfor %}
+                            </select>
+                          </div>
+                          <div class="form-group">
+                            <label for="pub-{{ job.id }}">Optional Student-Visible Update</label>
+                            <input
+                              id="pub-{{ job.id }}"
+                              name="public_summary"
+                              type="text"
+                              placeholder="Optional update posted to submitter"
+                            />
+                          </div>
+                          <div class="form-group full-span">
+                            <label for="rev-notes-{{ job.id }}">Administrator Review Notes</label>
+                            <input
+                              id="rev-notes-{{ job.id }}"
+                              name="review_notes"
+                              type="text"
+                              required
+                              minlength="5"
+                              placeholder="Document what the still evidence shows..."
+                            />
+                          </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm">Record Human Outcome</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="field-hint" style="margin:0;">No robot inspection jobs requested for this report yet.</p>
+        {% endif %}
+      </div>
+
+      <!-- Notes Log -->
+      <div class="card">
+        <h2>Public Updates &amp; Private Internal Admin Notes</h2>
+        {% if report.notes %}
+          <div style="display:grid; gap:10px;">
+            {% for note in report.notes %}
+              <div style="padding:12px; border-radius:10px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.03);">
+                <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+                  <div>
+                    <strong>{{ note.author_label }}</strong>
+                    {% if note.is_public %}
+                      <span class="badge badge-emerald">Visible to Submitter</span>
+                    {% else %}
+                      <span class="badge badge-rose">Admin-Only Internal Note</span>
+                    {% endif %}
+                  </div>
+                  <span class="field-hint">{{ note.created_at | format_dt }}</span>
+                </div>
+                <p style="margin:0; white-space:pre-wrap;">{{ note.body }}</p>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="field-hint" style="margin:0;">No admin notes or public updates recorded yet.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Right Column: Admin Overrides, Audited Identity Reveal, History -->
+    <div style="display:grid; gap:20px;">
+      <div class="card">
+        <h2>Manage Status, Overrides &amp; Notes</h2>
+        <form method="post" action="/admin/reports/{{ report.id }}/update" data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+          <div class="form-group">
+            <label for="new_status">Status</label>
+            <select id="new_status" name="new_status" required>
+              {% for s in statuses %}
+                <option value="{{ s }}" {% if report.status == s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="admin_category">Category (Override)</label>
+            <select id="admin_category" name="category" required>
+              {% for val, lbl in categories %}
+                <option value="{{ val }}" {% if report.category == val %}selected{% endif %}>{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="priority">Priority (Override)</label>
+            <select id="priority" name="priority" required>
+              {% for p in priorities %}
+                <option value="{{ p }}" {% if report.priority == p %}selected{% endif %}>{{ p }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="assigned_to">Assign Team or Staff</label>
+            <select id="assigned_to" name="assigned_to">
+              <option value="">Unassigned</option>
+              {% for opt in assignee_options %}
+                <option value="{{ opt }}" {% if report.assigned_to == opt %}selected{% endif %}>{{ opt }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="duplicate_group_id">Recurring Duplicate Group</label>
+            <select id="duplicate_group_id" name="duplicate_group_id">
+              <option value="none">None / Standalone</option>
+              {% for grp in groups %}
+                <option value="{{ grp.id }}" {% if report.duplicate_group_id == grp.id %}selected{% endif %}>
+                  {{ grp.group_code }} — {{ grp.title[:40] }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="note_body">Add Update or Internal Note</label>
+            <textarea id="note_body" name="note_body" style="min-height:90px;" placeholder="Optional response or internal triage note..."></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="note_visibility">Note Visibility</label>
+            <select id="note_visibility" name="note_visibility">
+              <option value="public">Public Update (Visible to Submitter)</option>
+              <option value="internal">Private Internal Note (Admins Only)</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="width:100%;" data-loading-text="Saving...">
+            Save Status &amp; Updates
+          </button>
+        </form>
+      </div>
+
+      <!-- Audited Identity Reveal -->
+      <div class="card">
+        <h2>Audited Identity Reveal</h2>
+        <p class="field-hint">
+          Default display: <span class="mono">{{ report.author.anon_id }}</span>. Viewing the submitter's
+          name and email requires a logged justification.
+        </p>
+
+        {% if revealed_identity %}
+          <div class="alert alert-info">
+            <div><strong>Full Name:</strong> {{ revealed_identity.full_name }}</div>
+            <div><strong>Email:</strong> {{ revealed_identity.email }}</div>
+            <div><strong>Affiliation:</strong> {{ revealed_identity.affiliation | capitalize }}</div>
+          </div>
+        {% endif %}
+
+        <form method="post" action="/admin/reports/{{ report.id }}/reveal" data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="form-group">
+            <label for="reveal-reason">Mandatory Reason for Identity Access</label>
+            <input
+              id="reveal-reason"
+              name="reason"
+              type="text"
+              required
+              minlength="10"
+              placeholder="e.g., Need direct follow-up for lab safety lock access"
+            />
+          </div>
+          <button type="submit" class="btn btn-danger btn-sm" style="width:100%;">
+            Reveal Identity &amp; Log Audit Entry
+          </button>
+        </form>
+
+        {% if report.reveal_audits %}
+          <div style="margin-top:14px; border-top:1px solid var(--border-subtle); padding-top:12px;">
+            <div class="stat-label">Identity Reveal Audit Log</div>
+            <ul style="margin:6px 0 0; padding-left:18px; display:grid; gap:6px;" class="field-hint">
+              {% for ra in report.reveal_audits %}
+                <li>
+                  <strong>{{ ra.admin_user.anon_id }}</strong> ({{ ra.revealed_at | format_dt }}): {{ ra.reason }}
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Status History -->
+      <div class="card">
+        <h2>Status History</h2>
+        <ol class="timeline">
+          {% for entry in report.status_history %}
+            <li class="timeline-item">
+              <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span class="badge {{ entry.new_status | status_badge }}">{{ entry.new_status }}</span>
+                <span class="field-hint">{{ entry.changed_at | format_dt }}</span>
+              </div>
+              <div class="field-hint" style="margin-top:4px;">{{ entry.changed_by_role_label }}</div>
+              {% if entry.note %}
+                <p style="margin:4px 0 0; font-size:0.86rem; color:var(--text-secondary);">{{ entry.note }}</p>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

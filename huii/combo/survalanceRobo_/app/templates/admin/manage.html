@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Superadmin · Devices &amp; Accounts{% endblock %}
+
+{% block content %}
+<section>
+  <div class="section-header">
+    <div>
+      <h1 style="margin-bottom:4px;">Superadmin Management</h1>
+      <p class="field-hint" style="margin:0;">
+        Register Raspberry Pi robot device tokens and promote verified accounts to Administrator.
+      </p>
+    </div>
+    <a class="btn btn-secondary" href="/admin">&larr; Back to Admin Dashboard</a>
+  </div>
+
+  {% if notice %}
+    <div class="alert alert-success" role="status">{{ notice }}</div>
+  {% endif %}
+  {% if error %}
+    <div class="alert alert-danger" role="alert">{{ error }}</div>
+  {% endif %}
+
+  {% if new_token_info %}
+    <div class="alert alert-emergency" role="alert">
+      <strong>New Device Token for {{ new_token_info.device_uid }} (Copy Now — Shown Once):</strong>
+      <div class="mono" style="margin-top:6px; word-break:break-all;">{{ new_token_info.raw_token }}</div>
+    </div>
+  {% endif %}
+
+  <div class="admin-two-col">
+    <!-- Register Robot Device -->
+    <div class="card card-wave-top">
+      <h2>Register Raspberry Pi Device</h2>
+      <form method="post" action="/admin/manage/devices/create" data-loading-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="device_uid">Device UID</label>
+            <input id="device_uid" name="device_uid" type="text" required placeholder="RPI-UNIT-02" />
+          </div>
+          <div class="form-group">
+            <label for="device_name">Display Name</label>
+            <input id="device_name" name="name" type="text" required placeholder="CampusCare Pi Unit 02" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Supported Buildings</label>
+          <div class="form-grid" style="gap:8px;">
+            {% for b in buildings %}
+              <label style="display:flex; align-items:center; gap:8px; font-weight:400; font-size:0.86rem;">
+                <input type="checkbox" name="supported_buildings" value="{{ b }}" checked />
+                <span>{{ b }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="checkbox-row" style="margin-bottom:16px;">
+          <input id="is_simulated" name="is_simulated" type="checkbox" value="1" />
+          <label for="is_simulated" style="font-weight:500; font-size:0.88rem;">
+            Register as a <strong>Simulated Device</strong> (for hardware-free demos only)
+          </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Register Device &amp; Generate Token</button>
+      </form>
+
+      <h3 style="margin-top:24px;">Registered Devices</h3>
+      <div style="display:grid; gap:10px;">
+        {% for item in devices %}
+          <div style="padding:12px; border-radius:10px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.03); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div>
+              <strong>{{ item.device.name }}</strong>
+              <span class="mono field-hint">{{ item.device.device_uid }}</span>
+              {% if item.device.is_simulated %}<span class="badge badge-amber">SIMULATED</span>{% endif %}
+              <div class="field-hint">{{ item.state[2] }} · Buildings: {{ item.buildings | length }}</div>
+            </div>
+            <form method="post" action="/admin/manage/devices/{{ item.device.id }}/toggle">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <button type="submit" class="btn btn-secondary btn-sm">
+                {% if item.device.is_active %}Disable{% else %}Enable{% endif %}
+              </button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Promote Verified User to Admin -->
+    <div style="display:grid; gap:20px;">
+      <div class="card">
+        <h2>Promote Verified Account to Administrator</h2>
+        <p class="field-hint">
+          Only verified accounts can be promoted. Every promotion is logged in the audit trail.
+        </p>
+        <form method="post" action="/admin/manage/accounts/promote" data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="form-group">
+            <label for="promote-user">Select Verified Account</label>
+            <select id="promote-user" name="user_id" required>
+              {% for u in users if u.is_verified and u.role == "student" %}
+                <option value="{{ u.id }}">{{ u.full_name }} ({{ u.email }} · {{ u.anon_id }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="promote-reason">Audit Reason</label>
+            <input id="promote-reason" name="reason" type="text" required placeholder="Appointed campus facilities coordinator" />
+          </div>
+          <div class="checkbox-row" style="margin-bottom:14px;">
+            <input id="make_superadmin" name="make_superadmin" type="checkbox" value="1" />
+            <label for="make_superadmin" style="font-weight:500; font-size:0.88rem;">
+              Grant Superadmin privileges (can manage accounts &amp; device tokens)
+            </label>
+          </div>
+          <button type="submit" class="btn btn-primary">Promote to Administrator</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Recent Account Audit Log</h2>
+        {% if audits %}
+          <ul style="margin:0; padding-left:18px; display:grid; gap:6px;" class="field-hint">
+            {% for a in audits %}
+              <li>{{ a.created_at | format_dt }} — <strong>{{ a.action }}</strong> (Target #{{ a.target_user_id }}): {{ a.note }}</li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="field-hint" style="margin:0;">No account promotion events recorded yet.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

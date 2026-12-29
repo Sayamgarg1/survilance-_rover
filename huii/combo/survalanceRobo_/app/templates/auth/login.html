@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Student &amp; Faculty Sign In{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+  <div class="card card-wave-top">
+    <span class="badge badge-cyan" style="margin-bottom: 12px;">Student &amp; Faculty Portal</span>
+    <h1>Student &amp; Faculty Sign In</h1>
+    <p class="field-hint" style="margin-bottom: 18px;">
+      Sign in to submit complaints or suggestions and track your personal report updates.
+    </p>
+
+    {% if notice %}
+      <div class="alert alert-success" role="status">{{ notice }}</div>
+    {% endif %}
+    {% if error %}
+      <div class="alert alert-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/login" data-loading-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+      <div class="form-group">
+        <label for="login-email">Email Address</label>
+        <input
+          id="login-email"
+          name="email"
+          type="email"
+          required
+          autocomplete="email"
+          value="{{ email }}"
+          placeholder="you@gmail.com"
+        />
+        <span class="field-hint">Allowed: <span class="mono">{{ allowed_domains_display }}</span></span>
+      </div>
+
+      <div class="form-group">
+        <label for="login-password">Password</label>
+        <div class="password-wrap">
+          <input
+            id="login-password"
+            name="password"
+            type="password"
+            required
+            autocomplete="current-password"
+          />
+          <button
+            type="button"
+            class="password-toggle"
+            data-password-toggle="login-password"
+            aria-label="Toggle password visibility"
+            aria-pressed="false"
+          >
+            Show
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;" data-loading-text="Signing In...">
+        Sign In to Student Portal
+      </button>
+    </form>
+
+    <div style="margin-top: 18px; display:grid; gap:8px; text-align:center;" class="field-hint">
+      <div>
+        New student or faculty member?
+        <a href="/register" style="color: var(--accent-cyan);">Register here</a>
+      </div>
+      <div>
+        Staff administrator?
+        <a href="/admin/login" style="color: var(--accent-violet);">Use Administrator Sign In &rarr;</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

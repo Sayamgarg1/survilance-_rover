@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Verify Email{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+  <div class="card card-wave-top">
+    <h1>Verify College Email</h1>
+
+    <div class="alert alert-info" role="note">
+      <strong>DEV MODE (No Real Email Sent):</strong> Check the server console output for your 6-digit
+      verification code
+      {% if ref_code %}
+        matching reference <strong class="mono">{{ ref_code }}</strong>
+      {% endif %}.
+    </div>
+
+    {% if notice %}
+      <div class="alert alert-success" role="status">{{ notice }}</div>
+    {% endif %}
+    {% if error %}
+      <div class="alert alert-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form method="post" action="/verify" data-loading-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="ref_code" value="{{ ref_code }}" />
+
+      <div class="form-group">
+        <label for="verify-email">Email Address</label>
+        <input
+          id="verify-email"
+          name="email"
+          type="email"
+          required
+          value="{{ email }}"
+          placeholder="you@gmail.com"
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="verify-code">6-Digit Verification Code</label>
+        <input
+          id="verify-code"
+          name="code"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]{6}"
+          maxlength="6"
+          required
+          placeholder="123456"
+        />
+      </div>
+
+      <button type="submit" class="btn btn-primary" style="width:100%;" data-loading-text="Verifying...">
+        Verify College Email
+      </button>
+    </form>
+
+    <form method="post" action="/verify/resend" style="margin-top: 14px;">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="email" value="{{ email }}" />
+      <button type="submit" class="btn btn-secondary" style="width:100%;">
+        Print a New Verification Code in Console
+      </button>
+    </form>
+  </div>
+</section>
+{% endblock %}
+

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ app_name }}{% endblock %} — CampusCare</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/styles.css') }}?v=patrol360-1" />
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <!-- Dark architectural grid + animated 3D wave grid backdrop -->
+  <div class="bg-scene" aria-hidden="true">
+    <canvas id="bg-wave-canvas" class="bg-wave-canvas"></canvas>
+    <div class="bg-grid"></div>
+    <div class="bg-grid-wave"></div>
+    <div class="wave-stage">
+      <svg class="wave-svg" viewBox="0 0 1440 320" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="waveGradViolet" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#7c3aed" stop-opacity="0.22" />
+            <stop offset="50%" stop-color="#6366f1" stop-opacity="0.16" />
+            <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.20" />
+          </linearGradient>
+          <linearGradient id="waveGradCyan" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.14" />
+            <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.18" />
+            <stop offset="100%" stop-color="#4f46e5" stop-opacity="0.12" />
+          </linearGradient>
+        </defs>
+        <path
+          class="wave-layer-1"
+          fill="url(#waveGradViolet)"
+          d="M0,224 C240,144 480,288 720,208 C960,128 1200,256 1440,186 L1440,320 L0,320 Z"
+        ></path>
+        <path
+          class="wave-layer-2"
+          fill="url(#waveGradCyan)"
+          d="M0,256 C300,192 540,300 840,228 C1080,170 1260,264 1440,214 L1440,320 L0,320 Z"
+        ></path>
+        <path
+          class="wave-layer-3"
+          fill="none"
+          stroke="rgba(167, 139, 250, 0.28)"
+          stroke-width="1.5"
+          d="M0,212 C280,148 560,276 860,198 C1120,130 1280,236 1440,178"
+        ></path>
+      </svg>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">CC</span>
+        <span>{{ app_name }}</span>
+      </a>
+
+      <div class="nav-right">
+        <div
+          class="robot-pill"
+          data-state="{{ robot_indicator.state }}"
+          role="status"
+          aria-label="Campus inspection robot status: {{ robot_indicator.label }}"
+        >
+          <span class="robot-dot-wrap" aria-hidden="true">
+            <span class="robot-dot"></span>
+            <span class="robot-wave-ring"></span>
+          </span>
+          <span>{{ robot_indicator.label }}</span>
+        </div>
+
+        <button
+          type="button"
+          class="nav-toggle"
+          data-nav-toggle
+          aria-expanded="false"
+          aria-controls="primary-nav"
+        >
+          Menu
+        </button>
+
+        <nav aria-label="Primary navigation">
+          <ul id="primary-nav" class="nav-links" data-nav-links>
+            <li><a class="nav-link" href="/">Home</a></li>
+            <li><a class="nav-link nav-link-rover" href="/rover-3d/" target="_blank" rel="noopener" title="Autonomous Rover 3D Disassembly">🤖 Rover 3D (New Folder 2)</a></li>
+            {% if current_user %}
+              {% if current_user.role == "admin" %}
+                <li><a class="nav-link" href="/admin">Dashboard</a></li>
+                <li><a class="nav-link" href="/admin#section-live-video" style="color:#38bdf8; font-weight:600;"><span style="color:#22c55e; animation:pulse 1.5s infinite;">●</span> 📹 Live Video</a></li>
+                <li><a class="nav-link" href="/admin#section-ml-photos" style="color:#fbbf24; font-weight:600;">🖼️ ML Detected Photos</a></li>
+                <li><a class="nav-link" href="/admin#section-surveillance" style="color:#a78bfa; font-weight:600;">🛡️ Surveillance Mode</a></li>
+                {% if current_user.is_superadmin %}
+                  <li><a class="nav-link" href="/admin/manage">Devices &amp; Accounts</a></li>
+                {% endif %}
+              {% else %}
+                <li><a class="nav-link" href="/my-reports">My Reports</a></li>
+                <li><a class="nav-link" href="/reports/new">Submit Report</a></li>
+              {% endif %}
+              <li>
+                <form method="post" action="/logout" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <button type="submit" class="btn btn-ghost btn-sm">Sign Out</button>
+                </form>
+              </li>
+            {% else %}
+              <li><a class="nav-link" href="/login">Student Sign In</a></li>
+              <li><a class="nav-link" href="/admin/login">Admin Sign In</a></li>
+              <li><a class="btn btn-primary btn-sm" href="/register">Register</a></li>
+            {% endif %}
+          </ul>
+        </nav>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" class="container main-content">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>{{ app_name }} — College Complaint, Triage &amp; Inspection Portal</span>
+      <span>
+        {% if dev_mode %}
+          DEV MODE active (OTPs print in server console)
+        {% else %}
+          Privacy-first campus reporting
+        {% endif %}
+        {% if simulator_mode %}
+          · Robot Simulator Mode enabled
+        {% endif %}
+      </span>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', path='js/app.js') }}?v=patrol360-1" defer></script>
+  {% block scripts_extra %}{% endblock %}
+</body>
+</html>

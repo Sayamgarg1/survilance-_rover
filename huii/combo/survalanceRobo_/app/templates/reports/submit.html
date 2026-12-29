@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Edit Report {{ report.reference_code }}{% else %}Submit Report{% endif %}{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<section class="form-wrapper">
+  <div class="alert alert-emergency" role="alert">
+    <strong>Emergency Notice:</strong> Reports are not monitored in real time.
+    In an emergency, call Campus Security: <strong>+1 (555) 019-2834</strong> |
+    Safety &amp; Medical Helpline: <strong>+1 (555) 010-9999</strong> |
+    Emergency Services: <strong>911 / 112</strong>.
+  </div>
+
+  <div class="card card-wave-top">
+    <div class="section-header" style="margin-bottom: 14px;">
+      <div>
+        <h1 style="margin-bottom: 4px;">
+          {% if is_edit %}
+            Edit Report {{ report.reference_code }}
+          {% else %}
+            Submit a Complaint or Suggestion
+          {% endif %}
+        </h1>
+        <p class="field-hint" style="margin: 0;">
+          Your personal name and email are hidden behind an anonymised ID by default.
+        </p>
+      </div>
+      <span class="badge badge-indigo mono">{{ current_user.anon_id }}</span>
+    </div>
+
+    {% if error %}
+      <div class="alert alert-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form
+      method="post"
+      action="{% if is_edit %}/reports/{{ report.id }}/edit{% else %}/reports/new{% endif %}"
+      enctype="multipart/form-data"
+      data-loading-form
+      data-triage-form
+    >
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="report_type">Report Type</label>
+          <select id="report_type" name="report_type" required>
+            {% for value, label in report_types %}
+              <option value="{{ value }}" {% if form_data.get('report_type', 'complaint') == value %}selected{% endif %}>
+                {{ label }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="category">Category (Auto-Recommended, You Can Change)</label>
+          <select id="category" name="category" required>
+            <option value="" disabled {% if not form_data.get('category') %}selected{% endif %}>Select category...</option>
+            {% for value, label in categories %}
+              <option value="{{ value }}" {% if form_data.get('category') == value %}selected{% endif %}>
+                {{ label }}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group full-span" style="margin-bottom: 0;">
+          <div id="triage-live-recommendation" class="alert alert-info" role="status" hidden></div>
+        </div>
+
+        <div class="form-group">
+          <label for="building">Building</label>
+          <select id="building" name="building" required data-building-coords='{{ campus_gps_coordinates | tojson }}'>
+            <option value="" disabled {% if not form_data.get('building') %}selected{% endif %}>Select building...</option>
+            {% for b in buildings %}
+              <option value="{{ b }}" {% if form_data.get('building') == b %}selected{% endif %}>{{ b }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="floor">Floor</label>
+          <select id="floor" name="floor" required>
+            <option value="" disabled {% if not form_data.get('floor') %}selected{% endif %}>Select floor...</option>
+            {% for f in floors %}
+              <option value="{{ f }}" {% if form_data.get('floor') == f %}selected{% endif %}>{{ f }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group full-span">
+          <label for="location_text">Specific Location Detail</label>
+          <input
+            id="location_text"
+            name="location_text"
+            type="text"
+            required
+            minlength="2"
+            maxlength="255"
+            placeholder="e.g., Room 204 West Wing, near elevator bank"
+            value="{{ form_data.get('location_text', '') }}"
+          />
+        </div>
+
+        <div class="form-group full-span gps-section card" style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(56, 189, 248, 0.25); padding: 1.1rem; margin-top: 0.5rem; margin-bottom: 0.5rem;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem;">
+            <div>
+              <strong style="color: #38bdf8; display: flex; align-items: center; gap: 0.4rem; font-size: 0.95rem;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line></svg>
+                Exact Campus GPS Coordinates (For Robot Dispatch)
+              </strong>
+              <div style="font-size: 0.8rem; color: #94a3b8; margin-top: 0.2rem;">
+                The surveillance robot will travel to these exact coordinates to capture 360° photo verification.
+              </div>
+            </div>
+            <button type="button" id="btn-detect-gps" class="btn btn-secondary" style="font-size: 0.82rem; padding: 0.4rem 0.85rem; border-color: rgba(56, 189, 248, 0.4);">
+              📍 Detect My GPS
+            </button>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem;">
+            <div>
+              <label for="latitude" style="font-size: 0.8rem; color: #cbd5e1; margin-bottom: 0.25rem;">Latitude (°N)</label>
+              <input
+                id="latitude"
+                name="latitude"
+                type="number"
+                step="any"
+                placeholder="32.086200"
+                value="{{ form_data.get('latitude', '') }}"
+                style="font-size: 0.85rem; padding: 0.45rem;"
+              />
+            </div>
+            <div>
+              <label for="longitude" style="font-size: 0.8rem; color: #cbd5e1; margin-bottom: 0.25rem;">Longitude (°E)</label>
+              <input
+                id="longitude"
+                name="longitude"
+                type="number"
+                step="any"
+                placeholder="76.354000"
+                value="{{ form_data.get('longitude', '') }}"
+                style="font-size: 0.85rem; padding: 0.45rem;"
+              />
+            </div>
+            <div>
+              <label for="gps_accuracy" style="font-size: 0.8rem; color: #cbd5e1; margin-bottom: 0.25rem;">Accuracy (±m)</label>
+              <input
+                id="gps_accuracy"
+                name="gps_accuracy"
+                type="number"
+                step="any"
+                placeholder="±3.0"
+                value="{{ form_data.get('gps_accuracy', '') }}"
+                style="font-size: 0.85rem; padding: 0.45rem;"
+              />
+            </div>
+          </div>
+
+          <!-- Interactive Campus Map Picker for Student Defect Pinning -->
+          <div style="margin-top: 10px; border-radius: 8px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.3); height: 220px; position: relative;">
+            <div id="student-defect-map" style="width: 100%; height: 100%;"></div>
+            <div style="position: absolute; bottom: 6px; left: 8px; z-index: 1000; background: rgba(15, 23, 42, 0.85); padding: 3px 8px; border-radius: 4px; font-size: 0.7rem; color: #38bdf8;">
+              💡 Click anywhere on the campus map to pinpoint the exact defect location for rover dispatch
+            </div>
+          </div>
+
+          <div id="gps-status-hint" style="font-size: 0.76rem; color: #38bdf8; margin-top: 0.5rem;">
+            📍 Auto-pinned to Rajiv Gandhi Govt College Nagrota Bagwan. Move pin or click map to adjust.
+          </div>
+        </div>
+
+        <div class="form-group full-span">
+          <label for="about">Person or Office This Report Is About (Optional)</label>
+          <input
+            id="about"
+            name="about"
+            type="text"
+            maxlength="120"
+            placeholder="Leave blank for general facility issues; used to avoid staff review conflicts"
+            value="{{ form_data.get('about', '') }}"
+          />
+        </div>
+
+        <div class="form-group full-span">
+          <label for="description">Description</label>
+          <textarea
+            id="description"
+            name="description"
+            required
+            minlength="15"
+            maxlength="3000"
+            placeholder="Describe the issue or suggestion clearly, including safety concerns or recurring timing..."
+          >{{ form_data.get('description', '') }}</textarea>
+          <span class="field-hint">15–3000 characters. Automated category &amp; urgency hints are labeled Recommendations for staff review.</span>
+        </div>
+
+        <div class="form-group full-span">
+          <label for="image">Optional Image Attachment (JPG or PNG, max 3 MB)</label>
+          <input
+            id="image"
+            name="image"
+            type="file"
+            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+            data-image-upload
+          />
+          <span id="upload-client-feedback" class="field-hint">
+            EXIF metadata (GPS, camera info) is stripped automatically and stored outside the web root.
+          </span>
+        </div>
+
+        <div class="form-group full-span">
+          <div class="checkbox-row">
+            <input
+              id="privacy_notice"
+              name="privacy_notice"
+              type="checkbox"
+              value="on"
+              required
+              {% if form_data.get('privacy_notice') %}checked{% endif %}
+            />
+            <label for="privacy_notice" style="font-weight: 500; font-size: 0.9rem;">
+              I understand that my submission is tracked under an anonymised ID by default, is not monitored
+              for immediate life-safety emergencies, and my identity may only be revealed to authorized administrators
+              with a logged justification.
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="cta-row">
+        <button type="submit" class="btn btn-primary" data-loading-text="{% if is_edit %}Saving Changes...{% else %}Submitting Report...{% endif %}">
+          {% if is_edit %}Save Changes{% else %}Submit Report{% endif %}
+        </button>
+        <a class="btn btn-secondary" href="{% if is_edit %}/reports/{{ report.id }}{% else %}/my-reports{% endif %}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  const DEFAULT_LAT = 32.086200;
+  const DEFAULT_LON = 76.354000;
+  const latInput = document.getElementById("latitude");
+  const lonInput = document.getElementById("longitude");
+  const hintEl = document.getElementById("gps-status-hint");
+  const buildingSelect = document.getElementById("building");
+
+  // Campus building coordinates lookup
+  const buildingCoords = {
+    "Main Academic Wing": [32.086200, 76.353800],
+    "Administrative Block": [32.086000, 76.353400],
+    "Central Library & Reading Hall": [32.086550, 76.354250],
+    "Science & Computer Engineering Block": [32.086850, 76.354600],
+    "Canteen & Student Activity Center": [32.086350, 76.354900],
+    "Mechanical & Civil Workshops": [32.085800, 76.354300],
+    "Sports Ground & Gymnasium": [32.085400, 76.354500],
+    "Campus Main Gate & Security": [32.085600, 76.353600]
+  };
+
+  let initLat = parseFloat(latInput.value) || DEFAULT_LAT;
+  let initLon = parseFloat(lonInput.value) || DEFAULT_LON;
+
+  let map = null;
+  let pinMarker = null;
+
+  function initMap() {
+    const container = document.getElementById("student-defect-map");
+    if (!container || typeof L === "undefined") return;
+
+    map = L.map("student-defect-map", {
+      center: [initLat, initLon],
+      zoom: 17
+    });
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap | Rajiv Gandhi Govt College",
+      maxZoom: 19
+    }).addTo(map);
+
+    const pinIcon = L.divIcon({
+      className: "student-defect-pin",
+      html: '<div style="background:#ef4444; border:2px solid #fff; border-radius:50%; width:24px; height:24px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:12px; font-weight:700; box-shadow:0 0 10px #ef4444;">📍</div>',
+      iconSize: [24, 24],
+      iconAnchor: [12, 12]
+    });
+
+    pinMarker = L.marker([initLat, initLon], { icon: pinIcon, draggable: true }).addTo(map);
+
+    function updateCoords(lat, lon) {
+      latInput.value = lat.toFixed(6);
+      lonInput.value = lon.toFixed(6);
+      pinMarker.setLatLng([lat, lon]);
+      if (hintEl) {
+        hintEl.innerHTML = `📍 Defect pinned at (${lat.toFixed(6)}° N, ${lon.toFixed(6)}° E) — Dispatched rover will navigate here.`;
+      }
+    }
+
+    pinMarker.on("dragend", function(e) {
+      const pos = e.target.getLatLng();
+      updateCoords(pos.lat, pos.lng);
+    });
+
+    map.on("click", function(e) {
+      updateCoords(e.latlng.lat, e.latlng.lng);
+    });
+  }
+
+  initMap();
+
+  // Building select change event -> auto-pan to building
+  if (buildingSelect) {
+    buildingSelect.addEventListener("change", function() {
+      const bName = this.value;
+      if (buildingCoords[bName]) {
+        const [bLat, bLon] = buildingCoords[bName];
+        latInput.value = bLat.toFixed(6);
+        lonInput.value = bLon.toFixed(6);
+        if (map && pinMarker) {
+          pinMarker.setLatLng([bLat, bLon]);
+          map.setView([bLat, bLon], 18, { animate: true });
+        }
+        if (hintEl) {
+          hintEl.innerHTML = `📍 Pinned to ${bName} (${bLat.toFixed(6)}, ${bLon.toFixed(6)})`;
+        }
+      }
+    });
+  }
+
+  // Detect GPS button
+  const btnDetect = document.getElementById("btn-detect-gps");
+  if (btnDetect) {
+    btnDetect.addEventListener("click", function() {
+      if (navigator.geolocation) {
+        if (hintEl) hintEl.innerHTML = "📡 Querying device GPS...";
+        navigator.geolocation.getCurrentPosition(
+          function(pos) {
+            const uLat = pos.coords.latitude;
+            const uLon = pos.coords.longitude;
+            latInput.value = uLat.toFixed(6);
+            lonInput.value = uLon.toFixed(6);
+            if (map && pinMarker) {
+              pinMarker.setLatLng([uLat, uLon]);
+              map.setView([uLat, uLon], 18, { animate: true });
+            }
+            if (hintEl) hintEl.innerHTML = `✅ GPS Detected: (${uLat.toFixed(6)}° N, ${uLon.toFixed(6)}° E)`;
+          },
+          function(err) {
+            if (hintEl) hintEl.innerHTML = `⚠️ Using campus coordinates (GPS query: ${err.message})`;
+          },
+          { enableHighAccuracy: true, timeout: 5000 }
+        );
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

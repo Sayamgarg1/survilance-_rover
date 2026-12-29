@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Admin Console{% endblock %}
+
+{% block content %}
+<section class="form-wrapper">
+  <div class="card card-wave-top">
+    <span class="badge badge-indigo">Admin Access Verified</span>
+    <h1 style="margin-top: 14px;">Admin Console — Phase 1 Checkpoint</h1>
+    <p class="hero-subtitle">
+      Your administrator role (<span class="mono">{{ current_user.anon_id }}</span>{% if current_user.is_superadmin %}, Superadmin{% endif %})
+      is verified on the server.
+    </p>
+    <div class="alert alert-info">
+      <strong>Build Order Checkpoint:</strong> Admin dashboard analytics, triage recommendations,
+      duplicate issue grouping, conflict filtering, and audited identity reveal will be built in <strong>Phase 2</strong>
+      once you confirm Phase 1.
+    </div>
+    <div class="cta-row">
+      <a class="btn btn-secondary" href="/my-reports">My Reports</a>
+      <a class="btn btn-primary" href="/reports/new">Submit Test Report</a>
+    </div>
+  </div>
+</section>
+{% endblock %}
+

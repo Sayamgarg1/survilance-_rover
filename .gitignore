@@ -1,0 +1,28 @@
+# Environments & dependencies
+.venv/
+venv/
+env/
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.test_scratch/
+
+# Rust build artifacts
+target/
+**/target/
+
+# Logs & runtime files
+*.log
+.lgd-nfy*
+
+# OS junk
+.DS_Store
+Thumbs.db

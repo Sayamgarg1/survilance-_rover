@@ -1,0 +1,1594 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block head_extra %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<section>
+  <div class="section-header">
+    <div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px;">
+        <h1 style="margin:0;">Administrator Dashboard</h1>
+        <span class="badge badge-indigo">
+          {% if current_user.is_superadmin %}Superadmin{% else %}Administrator{% endif %}
+          · {{ current_user.anon_id }}
+        </span>
+      </div>
+      <p class="field-hint" style="margin:0;">
+        Submitter identities are anonymised by default. Reports naming you in "about" are hidden automatically.
+      </p>
+    </div>
+    <div class="cta-row">
+      {% if current_user.is_superadmin %}
+        <a class="btn btn-primary" href="/admin/manage">Devices &amp; Admin Accounts</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- TOP TASKBAR: 2 MAIN FEATURES (LIVE ROBOT VIDEO & ML DETECTED PHOTOS) -->
+  <!-- ========================================================================= -->
+  <div class="admin-top-taskbar card" style="background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 27, 75, 0.9)); border: 1px solid rgba(56, 189, 248, 0.35); padding: 14px 18px; margin-bottom: 22px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <span style="font-size: 1.6rem;">🤖</span>
+      <div>
+        <div style="font-weight: 700; font-size: 1.05rem; color: #f8fafc; letter-spacing: -0.01em;">
+          Autonomous Surveillance Rover Operations Center
+        </div>
+        <div style="font-size: 0.78rem; color: #38bdf8; display: flex; align-items: center; gap: 8px;">
+          <span>📍 Rajiv Gandhi Government College Nagrota Bagwan</span>
+          <span>•</span>
+          {% set main_dev = device_panel[0].device if device_panel else None %}
+          <span id="taskbar-patrol-status-pill" class="badge {% if main_dev and main_dev.patrol_status == 'patrolling' %}badge-emerald{% else %}badge-info{% endif %}" style="font-size: 0.72rem; padding: 2px 7px;">
+            {% if main_dev and main_dev.patrol_status == 'patrolling' %}SURVEILLANCE ACTIVE{% else %}PATROL STANDBY{% endif %}
+          </span>
+          <span>•</span>
+          <span id="taskbar-arduino-status-pill" class="badge {% if arduino_status and arduino_status.connected %}badge-emerald{% else %}badge-warning{% endif %}" style="font-size: 0.72rem; padding: 2px 7px;">
+            {% if arduino_status and arduino_status.connected %}ARDUINO: ONLINE ({{ arduino_status.port }}){% else %}ARDUINO: STANDBY{% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Action Feature Buttons in Top Taskbar -->
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <!-- Feature 1: Live Video of Robot -->
+      <a href="#section-live-video" class="btn btn-secondary btn-sm" id="btn-top-live-video" style="border-color: rgba(34, 197, 94, 0.5); background: rgba(34, 197, 94, 0.12); color: #4ade80; font-weight: 600; display: flex; align-items: center; gap: 7px;">
+        <span style="width: 9px; height: 9px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 10px #22c55e; animation: pulse 1.5s infinite;"></span>
+        <span>📹 Live Video of Robot</span>
+      </a>
+
+      <!-- Feature 2: Surveillance Photos & ML Detected Photos -->
+      <a href="#section-ml-photos" class="btn btn-secondary btn-sm" id="btn-top-ml-photos" style="border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.12); color: #38bdf8; font-weight: 600; display: flex; align-items: center; gap: 7px;">
+        <span>🛰️ Surveillance Photos</span>
+        <span id="top-ml-count-badge" class="badge badge-cyan" style="font-size: 0.72rem; padding: 2px 6px;">
+          {{ active_incidents | length }}
+        </span>
+      </a>
+
+      <!-- Surveillance Robot Option: Start/Pause Surveillance -->
+      <form method="post" action="/admin/patrol/toggle" style="display: inline-flex; margin: 0;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        {% if main_dev %}
+          <input type="hidden" name="device_id" value="{{ main_dev.id }}" />
+          {% if main_dev.patrol_status == "patrolling" %}
+            <input type="hidden" name="action" value="stop" />
+            <button type="submit" class="btn btn-secondary btn-sm" style="border-color: rgba(239, 68, 68, 0.4); color: #f87171; font-weight: 600;">
+              ⏸️ Pause Surveillance
+            </button>
+          {% else %}
+            <input type="hidden" name="action" value="start" />
+            <button type="submit" class="btn btn-primary btn-sm" style="background: linear-gradient(135deg, #10b981, #059669); border: none; font-weight: 600; box-shadow: 0 0 16px rgba(16, 185, 129, 0.35);">
+              ▶️ Start Surveillance Robot
+            </button>
+          {% endif %}
+        {% endif %}
+      </form>
+
+      <!-- Quick Link to Dispatch Rover on Map -->
+      <a href="#section-dispatch-map" class="btn btn-secondary btn-sm" style="border-color: rgba(56, 189, 248, 0.4); color: #38bdf8; font-weight: 600;">
+        🚀 Dispatch Rover to GPS
+      </a>
+    </div>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="admin-stats-grid" aria-label="Report summary metrics">
+    <div class="card stat-card card-interactive">
+      <div class="stat-label">Total Visible</div>
+      <div class="stat-value">{{ summary.total }}</div>
+    </div>
+    <div class="card stat-card card-interactive">
+      <div class="stat-label">New (Submitted)</div>
+      <div class="stat-value" style="color:var(--accent-cyan);">{{ summary.new_submitted }}</div>
+    </div>
+    <div class="card stat-card card-interactive">
+      <div class="stat-label">Unresolved</div>
+      <div class="stat-value">{{ summary.unresolved }}</div>
+    </div>
+    <div class="card stat-card card-interactive">
+      <div class="stat-label">Urgent</div>
+      <div class="stat-value" style="color:var(--accent-rose);">{{ summary.urgent }}</div>
+    </div>
+    <div class="card stat-card card-interactive">
+      <div class="stat-label">In Progress</div>
+      <div class="stat-value" style="color:var(--accent-amber);">{{ summary.in_progress }}</div>
+    </div>
+    <div class="card stat-card card-interactive">
+      <div class="stat-label">Recurring Groups</div>
+      <div class="stat-value" style="color:var(--accent-violet);">{{ summary.recurring }}</div>
+    </div>
+    <div class="card stat-card card-interactive">
+      <div class="stat-label">Resolved</div>
+      <div class="stat-value" style="color:var(--accent-emerald);">{{ summary.resolved }}</div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- FEATURE 1: LIVE VIDEO OF THE ROBOT (Zero-Lag Streaming & Telemetry) -->
+  <!-- ========================================================================= -->
+  <div id="section-live-video" class="card card-wave-top" style="margin-bottom: 26px; border: 1px solid rgba(56, 189, 248, 0.35); background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(17, 24, 39, 0.92));">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+      <div>
+        <h2 style="margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 9px; color: #f8fafc;">
+          <span>📹</span> Live Video Stream of the Surveillance Robot
+        </h2>
+        <span class="field-hint" style="color: #94a3b8;">
+          Ultra-low latency (< 80ms) real-time camera feed with Machine Learning bounding boxes, HUD telemetry, and obstacle sensors
+        </span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <span class="badge badge-emerald" style="font-size: 0.78rem; display: flex; align-items: center; gap: 5px;">
+          <span style="width: 7px; height: 7px; border-radius: 50%; background: #22c55e; animation: pulse 1s infinite;"></span>
+          LIVE 15 FPS ZERO-LAG
+        </span>
+        <button type="button" id="btn-reconnect-stream" class="btn btn-secondary btn-sm" style="font-size: 0.78rem;" title="Refresh stream connection">
+          🔄 Reconnect Feed
+        </button>
+      </div>
+    </div>
+
+    <!-- Video Feed & Live Controls Grid -->
+    <div style="display: grid; grid-template-columns: minmax(320px, 1.4fr) minmax(280px, 1fr); gap: 18px; align-items: start;">
+      <!-- Left Column: Video Monitor Box with HUD Overlay -->
+      <div style="position: relative; border-radius: 12px; overflow: hidden; background: #000; border: 1px solid rgba(56, 189, 248, 0.25); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);">
+        <img
+          id="rover-live-feed-img"
+          src="/admin/rover/live-feed"
+          alt="Rover Live Video Stream"
+          style="width: 100%; height: auto; display: block; min-height: 280px; object-fit: contain;"
+          loading="eager"
+        />
+        <!-- Live Watermark Pill -->
+        <div style="position: absolute; top: 10px; left: 12px; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(4px); padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);">
+          ROVER CAM 01 • RAJIV GANDHI GOVT COLLEGE
+        </div>
+        <div style="position: absolute; top: 10px; right: 12px; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(4px); padding: 4px 8px; border-radius: 6px; font-size: 0.72rem; color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.3);">
+          SIREN: STANDBY (SAFE)
+        </div>
+      </div>
+
+      <!-- Right Column: Telemetry, Distance Sensors & Hardware Controls -->
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <!-- Telemetry Card -->
+        <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 14px;">
+          <div style="font-weight: 700; font-size: 0.9rem; color: #e2e8f0; margin-bottom: 10px; display: flex; justify-content: space-between;">
+            <span>📡 Real-Time Rover Telemetry</span>
+            <span id="telemetry-conn-status" style="color: #38bdf8; font-size: 0.78rem;">Connected</span>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.82rem;">
+            <div>
+              <span class="field-hint" style="font-size: 0.72rem;">Latitude (°N):</span>
+              <div id="telemetry-lat" class="mono" style="font-weight: 600; color: #38bdf8;">32.086200</div>
+            </div>
+            <div>
+              <span class="field-hint" style="font-size: 0.72rem;">Longitude (°E):</span>
+              <div id="telemetry-lon" class="mono" style="font-weight: 600; color: #38bdf8;">76.354000</div>
+            </div>
+            <div>
+              <span class="field-hint" style="font-size: 0.72rem;">Altitude:</span>
+              <div class="mono" style="color: #cbd5e1;">760.0 m (Kangra)</div>
+            </div>
+            <div>
+              <span class="field-hint" style="font-size: 0.72rem;">Heading &amp; Speed:</span>
+              <div id="telemetry-speed-heading" class="mono" style="color: #cbd5e1;">45° NE • 1.2 km/h</div>
+            </div>
+            <div style="grid-column: 1 / -1;">
+              <span class="field-hint" style="font-size: 0.72rem;">Current Waypoint / Sector:</span>
+              <div id="telemetry-area" style="font-weight: 600; color: #a78bfa;">Academic Wing Pathway</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ultrasonic Distance Sensors (Obstacle Avoidance) -->
+        <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 14px;">
+          <div style="font-weight: 700; font-size: 0.9rem; color: #e2e8f0; margin-bottom: 8px; display: flex; justify-content: space-between;">
+            <span>🛡️ Obstacle Distance Sensors</span>
+            <span style="font-size: 0.75rem; color: #22c55e;">CAMERA + SENSORS ACTIVE</span>
+          </div>
+          <div style="margin-bottom: 8px;">
+            <div style="display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 3px;">
+              <span>Front Ultrasonic Sensor:</span>
+              <span id="sensor-front-val" style="font-weight: 700; color: #38bdf8;">142 cm (Clear)</span>
+            </div>
+            <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
+              <div id="sensor-front-bar" style="height: 100%; width: 70%; background: #38bdf8; transition: width 0.3s;"></div>
+            </div>
+          </div>
+          <div>
+            <div style="display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 3px;">
+              <span>Rear Ultrasonic Sensor:</span>
+              <span id="sensor-rear-val" style="font-weight: 700; color: #a78bfa;">235 cm (Clear)</span>
+            </div>
+            <div style="height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
+              <div id="sensor-rear-bar" style="height: 100%; width: 85%; background: #a78bfa; transition: width 0.3s;"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Siren Hardware Relay Controls (Pins 10, 14, 15) -->
+        <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 10px; padding: 14px;">
+          <div style="font-weight: 700; font-size: 0.9rem; color: #f87171; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
+            <span>🚨 Siren Hardware Relay (Pins 10, 14, 15)</span>
+            <span class="badge badge-emerald" style="font-size: 0.7rem;">Active-LOW SAFE</span>
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" id="btn-test-siren-pulse" class="btn btn-secondary btn-sm" style="border-color: rgba(239, 68, 68, 0.4); color: #f87171; font-weight: 600;">
+              🔊 Test Siren Pulse (2.5s)
+            </button>
+            <button type="button" id="btn-mute-siren" class="btn btn-secondary btn-sm" style="font-size: 0.8rem;">
+              🔇 Mute
+            </button>
+          </div>
+          <div id="siren-alert-status-text" style="font-size: 0.75rem; color: #94a3b8; margin-top: 6px;">
+            Hardware relay in standby. Automatically triggers when Fire Flame is detected.
+          </div>
+        </div>
+
+        <!-- Arduino SmartElex Motor Driver HUD & Manual Control Card -->
+        <div id="arduino-hud-card" style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 10px; padding: 14px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 6px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <span style="font-size: 1.1rem;">⚙️</span>
+              <strong style="color: #f8fafc; font-size: 0.88rem;">Arduino SmartElex Motor Controller</strong>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <span id="hud-port-badge" class="badge badge-indigo" style="font-size: 0.7rem;">{{ arduino_status.port if arduino_status else '/dev/ttyUSB0' }}</span>
+              <span id="arduino-status-badge" class="badge {% if arduino_status and arduino_status.connected %}badge-emerald connected{% else %}badge-rose{% endif %}" style="font-size: 0.7rem;">
+                <span id="arduino-status-text">{% if arduino_status and arduino_status.connected %}ARDUINO: ONLINE{% else %}ARDUINO: DISCONNECTED{% endif %}</span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Status Grid -->
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 12px; font-size: 0.75rem;">
+            <div style="background: rgba(30, 41, 59, 0.6); padding: 6px 8px; border-radius: 6px;">
+              <span class="field-hint" style="font-size: 0.68rem; display: block;">Motion Status</span>
+              <strong id="hud-motion-badge" style="color: #38bdf8;">{{ arduino_status.last_action if arduino_status and arduino_status.is_moving else 'STOPPED' }}</strong>
+            </div>
+            <div style="background: rgba(30, 41, 59, 0.6); padding: 6px 8px; border-radius: 6px;">
+              <span class="field-hint" style="font-size: 0.68rem; display: block;">Steering Mode</span>
+              <strong id="current-steer-badge" style="color: #4ade80;">MODE {{ arduino_status.steer if arduino_status else '1' }}</strong>
+            </div>
+            <div style="background: rgba(30, 41, 59, 0.6); padding: 6px 8px; border-radius: 6px;">
+              <span class="field-hint" style="font-size: 0.68rem; display: block;">Speed PWM</span>
+              <strong id="speed-display-text" style="color: #fbbf24;">{{ arduino_status.speed if arduino_status else '180' }} (70%)</strong>
+            </div>
+          </div>
+
+          <!-- Speed Slider & Presets -->
+          <div style="margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; margin-bottom: 4px;">
+              <label for="speed-slider" style="color: #cbd5e1; font-weight: 500;">Motor Speed (0-255 PWM):</label>
+              <span id="speed-percent-label" style="color: #38bdf8; font-weight: 600;">70% SPEED</span>
+            </div>
+            <input type="range" id="speed-slider" min="0" max="255" value="180" style="width: 100%; height: 6px; accent-color: #38bdf8; margin-bottom: 6px;" />
+            <div style="display: flex; gap: 6px;">
+              <button type="button" class="btn btn-secondary btn-sm speed-preset-btn" data-speed="128" style="font-size: 0.72rem; padding: 2px 6px;">50% (128)</button>
+              <button type="button" class="btn btn-secondary btn-sm speed-preset-btn active" data-speed="180" style="font-size: 0.72rem; padding: 2px 6px;">70% (180)</button>
+              <button type="button" class="btn btn-secondary btn-sm speed-preset-btn" data-speed="255" style="font-size: 0.72rem; padding: 2px 6px;">100% (255)</button>
+            </div>
+          </div>
+
+          <!-- Steering & Invert Controls -->
+          <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 8px; margin-bottom: 12px;">
+            <div>
+              <label for="steer-select" style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 2px;">Steering Mode</label>
+              <select id="steer-select" style="width: 100%; font-size: 0.75rem; padding: 4px; background: #0f172a; color: #fff; border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 5px;">
+                <option value="1" selected>1: 1 TIRE STEER</option>
+                <option value="2">2: SPIN TURN</option>
+                <option value="3">3: PIVOT TURN</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size: 0.72rem; color: #94a3b8; display: block; margin-bottom: 2px;">Polarity</label>
+              <button type="button" id="btn-invert-dir" class="btn btn-secondary btn-sm" style="width: 100%; font-size: 0.75rem; justify-content: center;">
+                ⇄ Invert Direction
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Action Buttons: 2m Move & Test Drive -->
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+            <button type="button" id="btn-dispatch-2m-action" class="btn btn-primary btn-sm" style="flex: 1; min-width: 170px; background: linear-gradient(135deg, #0284c7, #0369a1); border: none; font-size: 0.78rem; font-weight: 600; justify-content: center; box-shadow: 0 0 12px rgba(2, 132, 199, 0.35);">
+              🚀 Move 2m &amp; Click Photos
+            </button>
+            <button type="button" id="btn-test-drive" class="btn btn-secondary btn-sm" style="font-size: 0.78rem; border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;">
+              ⏱️ Test Drive (1.0s)
+            </button>
+          </div>
+
+          <!-- D-Pad Directional Controls -->
+          <div style="background: rgba(15, 23, 42, 0.6); padding: 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.05);">
+            <div style="font-size: 0.72rem; color: #94a3b8; margin-bottom: 6px; text-align: center;">Manual D-Pad Navigation</div>
+            <div style="display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 34px); gap: 4px; justify-content: center;">
+              <div></div>
+              <button type="button" class="btn btn-secondary btn-sm dir-btn" data-cmd="F" id="btn-dir-f" style="padding: 0; display: flex; align-items: center; justify-content: center; font-weight: 700;">▲</button>
+              <div></div>
+              <button type="button" class="btn btn-secondary btn-sm dir-btn" data-cmd="L" id="btn-dir-l" style="padding: 0; display: flex; align-items: center; justify-content: center; font-weight: 700;">◀</button>
+              <button type="button" class="btn btn-danger btn-sm dir-btn" data-cmd="S" id="btn-dir-s" style="padding: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; background: #ef4444; color: #fff; border: none;">■</button>
+              <button type="button" class="btn btn-secondary btn-sm dir-btn" data-cmd="R" id="btn-dir-r" style="padding: 0; display: flex; align-items: center; justify-content: center; font-weight: 700;">▶</button>
+              <div></div>
+              <button type="button" class="btn btn-secondary btn-sm dir-btn" data-cmd="B" id="btn-dir-b" style="padding: 0; display: flex; align-items: center; justify-content: center; font-weight: 700;">▼</button>
+              <div></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 0.68rem; color: #64748b;">
+              <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input type="checkbox" id="hold-mode-toggle" checked /> Hold to drive
+              </label>
+              <label style="display: flex; align-items: center; gap: 4px; cursor: pointer;">
+                <input type="checkbox" id="auto-stop-toggle" checked /> Auto obstacle brake
+              </label>
+            </div>
+          </div>
+          <div id="arduino-log-line" style="font-size: 0.68rem; font-family: monospace; color: #64748b; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+            [SYS] SmartElex motor driver initialized. Standby.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- FEATURE 2: DETECTED PHOTOS OF MACHINE LEARNING (With Garbage Tab: Bottles & Packets) -->
+  <!-- ========================================================================= -->
+  <div id="section-ml-photos" class="card card-wave-top" style="margin-bottom: 26px; border: 1px solid rgba(245, 158, 11, 0.35); background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(28, 25, 23, 0.92));">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+      <div>
+        <h2 style="margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 9px; color: #fbbf24;">
+          <span>🖼️</span> Detected Photos of Machine Learning (Trained Model)
+        </h2>
+        <span class="field-hint" style="color: #cbd5e1;">
+          Real-time frames captured automatically when objects/hazards are detected by the ML model on surveillance patrol
+        </span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <!-- Inject ML detection button for live testing -->
+        <form method="post" action="/admin/patrol/trigger-scan" style="display: flex; gap: 6px; margin: 0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          {% if main_dev %}
+            <input type="hidden" name="device_id" value="{{ main_dev.id }}" />
+          {% endif %}
+          <select name="hazard_type" style="font-size: 0.78rem; padding: 0.3rem 0.5rem; background: rgba(15, 23, 42, 0.9); color: #fff; border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 6px;">
+            <option value="plastic_packet">Detect Plastic Packet / Wrapper</option>
+            <option value="plastic_bottle">Detect Plastic Bottle (PET)</option>
+            <option value="garbage">Detect Overflowing Garbage</option>
+            <option value="fire">Detect Active Fire (Siren)</option>
+            <option value="broken_bench">Detect Damaged Bench</option>
+            <option value="emergency">Detect Obstacle</option>
+          </select>
+          <button type="submit" class="btn btn-primary btn-sm" style="font-size: 0.78rem; background: #d97706; border: none;">
+            + Test ML Detection
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Category Filter Tabs: Dedicated Surveillance & Garbage Tabs -->
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); padding-bottom: 12px;">
+      <button type="button" class="btn btn-secondary btn-sm ml-filter-btn active" data-filter="all" style="font-size: 0.8rem; font-weight: 600;">
+        All Photos ({{ active_incidents | length }})
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm ml-filter-btn" id="filter-btn-surveillance" data-filter="surveillance" style="font-size: 0.8rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.5); background: rgba(56, 189, 248, 0.12);">
+        🛰️ Surveillance Photos (2m Dispatched)
+        <span id="surveillance-count-badge" class="badge badge-cyan" style="font-size: 0.72rem; padding: 2px 6px; margin-left: 4px;">
+          {{ surveillance_count or 0 }}
+        </span>
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm ml-filter-btn" data-filter="garbage" style="font-size: 0.8rem; font-weight: 600; color: #fbbf24; border-color: rgba(245, 158, 11, 0.4);">
+        🗑️ Garbage: Plastic Packets &amp; Bottles
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm ml-filter-btn" data-filter="fire" style="font-size: 0.8rem; font-weight: 600; color: #f87171; border-color: rgba(239, 68, 68, 0.4);">
+        🔥 Fire Hazards (Siren Pins 10,14)
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm ml-filter-btn" data-filter="furniture" style="font-size: 0.8rem; font-weight: 600; color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);">
+        🪑 College Benches &amp; Furniture
+      </button>
+      <button type="button" class="btn btn-secondary btn-sm ml-filter-btn" data-filter="safety" style="font-size: 0.8rem; font-weight: 600; color: #f43f5e; border-color: rgba(244, 63, 94, 0.4);">
+        ⚠️ Safety Obstacles
+      </button>
+    </div>
+
+    <!-- ML Detected Photos Grid -->
+    <div id="ml-photos-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 18px;">
+      {% set all_photos = active_incidents %}
+      {% if all_photos %}
+        {% for inc in all_photos %}
+          {% set h_low = inc.hazard_type.lower() %}
+          {% set tab_group = "surveillance" if ("surveillance" in h_low or "dispatch" in h_low) else ("garbage" if h_low in ["garbage", "plastic_packet", "plastic_bottle"] else ("fire" if "fire" in h_low else ("furniture" if ("bench" in h_low or "furniture" in h_low) else "safety"))) %}
+          <div class="ml-photo-card" data-tab-group="{{ tab_group }}" style="background: rgba(15, 23, 42, 0.8); border: 1px solid {% if tab_group == 'surveillance' %}rgba(56, 189, 248, 0.6){% elif tab_group == 'fire' %}rgba(239, 68, 68, 0.4){% elif tab_group == 'garbage' %}rgba(245, 158, 11, 0.4){% else %}rgba(56, 189, 248, 0.3){% endif %}; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s;">
+            <div style="position: relative;">
+              <img
+                src="/admin/patrol/incidents/{{ inc.id }}/image"
+                alt="{{ inc.hazard_label }}"
+                style="width: 100%; height: 180px; object-fit: cover; display: block;"
+                loading="lazy"
+              />
+              <div style="position: absolute; top: 8px; left: 8px; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(4px); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; color: {% if tab_group == 'surveillance' %}#38bdf8{% elif tab_group == 'fire' %}#f87171{% elif tab_group == 'garbage' %}#fbbf24{% else %}#38bdf8{% endif %}; border: 1px solid currentColor;">
+                {% if tab_group == 'surveillance' %}🛰️ SURVEILLANCE • 2.0M DISPATCH{% else %}{{ inc.severity | upper }} • {{ (inc.confidence_score * 100) | int }}% ML CONFIDENCE{% endif %}
+              </div>
+              <div style="position: absolute; bottom: 6px; right: 8px; background: rgba(0, 0, 0, 0.85); padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; color: #38bdf8;">
+                📍 {{ "%.6f"|format(inc.latitude or 32.0862) }}, {{ "%.6f"|format(inc.longitude or 76.3540) }}
+              </div>
+            </div>
+
+            <div style="padding: 12px; display: flex; flex-direction: column; flex: 1; justify-content: space-between;">
+              <div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                  <strong style="color: #f1f5f9; font-size: 0.95rem;">{{ inc.hazard_label }}</strong>
+                  <span class="mono" style="font-size: 0.75rem; color: #94a3b8;">{{ inc.incident_code }}</span>
+                </div>
+                <div style="font-size: 0.8rem; color: #cbd5e1; margin-bottom: 6px;">
+                  <strong>Sector:</strong> {{ inc.location_name }}
+                </div>
+                <p style="font-size: 0.78rem; color: #94a3b8; margin: 0 0 10px; line-height: 1.4;">
+                  {{ inc.detection_summary }}
+                </p>
+              </div>
+
+              <div style="display: flex; gap: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 10px;">
+                <form method="post" action="/admin/patrol/incidents/{{ inc.id }}/ack" style="flex: 1;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                  <input type="hidden" name="action" value="acknowledge" />
+                  <button type="submit" class="btn btn-primary btn-sm" style="width: 100%; justify-content: center; font-size: 0.78rem;">
+                    ✓ Acknowledge
+                  </button>
+                </form>
+                <a href="#section-dispatch-map" class="btn btn-secondary btn-sm" onclick="dispatchToCoords({{ inc.latitude or 32.0862 }}, {{ inc.longitude or 76.3540 }}, '{{ inc.location_name | escape }}');" style="font-size: 0.78rem; color: #38bdf8;" title="Dispatch rover to this exact detection point">
+                  🚀 Dispatch Rover
+                </a>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div style="grid-column: 1 / -1; text-align: center; padding: 30px; color: #94a3b8;">
+          No ML detections logged yet. Start Surveillance or click "+ Test ML Detection" to generate detections!
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- FEATURE 3: AUTONOMOUS SURVEILLANCE ROBOT & ROAD MAP PLANNING -->
+  <!-- ========================================================================= -->
+  <div id="section-surveillance" class="card card-wave-top" style="margin-bottom: 26px; border: 1px solid rgba(167, 139, 250, 0.35); background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(30, 27, 75, 0.9));">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+      <div>
+        <h2 style="margin: 0; font-size: 1.25rem; display: flex; align-items: center; gap: 9px; color: #c4b5fd;">
+          <span>🛡️</span> Autonomous Surveillance Robot Mode
+        </h2>
+        <span class="field-hint" style="color: #cbd5e1;">
+          Surveillance robot autonomously navigates campus roads of Rajiv Gandhi Government College Nagrota Bagwan, using camera vision and sensors to detect defects
+        </span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px;">
+        <form method="post" action="/admin/patrol/toggle" style="display: inline-flex; margin: 0;">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          {% if main_dev %}
+            <input type="hidden" name="device_id" value="{{ main_dev.id }}" />
+            {% if main_dev.patrol_status == "patrolling" %}
+              <input type="hidden" name="action" value="stop" />
+              <button type="submit" class="btn btn-secondary btn-sm" style="border-color: rgba(239, 68, 68, 0.4); color: #f87171; font-weight: 600;">
+                ⏸️ Pause Surveillance Robot
+              </button>
+            {% else %}
+              <input type="hidden" name="action" value="start" />
+              <button type="submit" class="btn btn-primary btn-sm" style="background: linear-gradient(135deg, #8b5cf6, #6d28d9); border: none; font-weight: 600; box-shadow: 0 0 16px rgba(139, 92, 246, 0.4);">
+                ▶️ Start Surveillance Robot
+              </button>
+            {% endif %}
+          {% endif %}
+        </form>
+      </div>
+    </div>
+
+    <!-- Campus Waypoint Route Indicators -->
+    <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid rgba(124, 58, 237, 0.3); border-radius: 10px; padding: 12px; margin-bottom: 16px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+        <span style="font-size: 0.85rem; color: #cbd5e1;">
+          <strong>Patrol Road Plan:</strong> Rajiv Gandhi Govt College Nagrota Bagwan Campus Circuit
+        </span>
+        <span class="mono" style="font-size: 0.8rem; color: #38bdf8;">
+          Center: 32.086200° N, 76.354000° E • Altitude: 760m
+        </span>
+      </div>
+      <div style="display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+        {% for wp in patrol_routes %}
+          {% set is_curr = (main_dev and main_dev.current_waypoint == wp.name) or (not main_dev.current_waypoint and loop.first) %}
+          <div style="flex: 1; min-width: 95px; text-align: center; padding: 8px 6px; border-radius: 8px; background: {% if is_curr %}rgba(56, 189, 248, 0.22){% else %}rgba(255,255,255,0.03){% endif %}; border: 1px solid {% if is_curr %}#38bdf8{% else %}rgba(255,255,255,0.1){% endif %};">
+            <div style="font-size: 0.72rem; color: {% if is_curr %}#38bdf8{% else %}#94a3b8{% endif %}; font-weight: 700;">
+              Sector {{ wp.index }}
+            </div>
+            <div style="font-size: 0.76rem; color: #f1f5f9; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="{{ wp.name }}">
+              {{ wp.name }}
+            </div>
+            <div class="mono" style="font-size: 0.68rem; color: #64748b;">
+              {{ "%.4f"|format(wp.lat) }}, {{ "%.4f"|format(wp.lon) }}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Interactive Campus Map & Road Tracking -->
+    <div id="section-dispatch-map" style="display: grid; grid-template-columns: minmax(320px, 1.6fr) minmax(260px, 1fr); gap: 16px;">
+      <div style="position: relative; border-radius: 10px; overflow: hidden; border: 1px solid rgba(56, 189, 248, 0.3); height: 380px; background: #0f172a;">
+        <div id="campus-interactive-map" style="width: 100%; height: 100%;"></div>
+        <div style="position: absolute; bottom: 10px; left: 10px; z-index: 1000; background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(4px); padding: 5px 10px; border-radius: 6px; font-size: 0.72rem; color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.1);">
+          Campus Map: Rajiv Gandhi Govt College Nagrota Bagwan
+        </div>
+      </div>
+
+      <!-- Custom Dispatch Box with Sensor Road Navigation -->
+      <div style="background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between;">
+        <div>
+          <h3 style="margin: 0 0 10px; font-size: 1rem; color: #38bdf8; display: flex; align-items: center; gap: 7px;">
+            <span>🚀</span> Dispatch Rover to GPS
+          </h3>
+          <p class="field-hint" style="font-size: 0.78rem; margin-bottom: 12px; color: #94a3b8;">
+            Enter coordinates (e.g. from student defect report). Rover maps road route, avoids obstacles using camera + sensors, and captures verification photos upon arrival.
+          </p>
+
+          <form id="form-custom-dispatch" style="display: flex; flex-direction: column; gap: 10px;">
+            <div>
+              <label for="dispatch-loc-name" style="font-size: 0.76rem; color: #cbd5e1; margin-bottom: 2px; display: block;">Destination Zone / Building</label>
+              <input id="dispatch-loc-name" type="text" placeholder="e.g. Science Labs / Student Center" value="Main Academic Wing" style="font-size: 0.82rem; padding: 0.4rem;" />
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+              <div>
+                <label for="dispatch-lat" style="font-size: 0.76rem; color: #cbd5e1; margin-bottom: 2px; display: block;">Target Latitude (°N)</label>
+                <input id="dispatch-lat" type="number" step="any" placeholder="32.086200" value="32.086200" style="font-size: 0.82rem; padding: 0.4rem;" />
+              </div>
+              <div>
+                <label for="dispatch-lon" style="font-size: 0.76rem; color: #cbd5e1; margin-bottom: 2px; display: block;">Target Longitude (°E)</label>
+                <input id="dispatch-lon" type="number" step="any" placeholder="76.354000" value="76.354000" style="font-size: 0.82rem; padding: 0.4rem;" />
+              </div>
+            </div>
+
+            <button type="submit" id="btn-dispatch-submit" class="btn btn-primary" style="margin-top: 6px; font-weight: 600; font-size: 0.85rem; justify-content: center;">
+              🚀 Plan Road Route &amp; Dispatch Rover
+            </button>
+          </form>
+        </div>
+
+        <div id="dispatch-live-status-box" style="margin-top: 12px; padding: 10px; border-radius: 8px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); font-size: 0.76rem; color: #cbd5e1;">
+          <strong>Rover Navigation Status:</strong>
+          <div id="dispatch-status-msg" style="color: #38bdf8; margin-top: 3px;">
+            Ready for dispatch. Camera path planner &amp; ultrasonic sensors standing by.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-grid" aria-label="Analytics charts">
+    <div class="card">
+      <h2 style="font-size:1rem; margin-bottom:12px;">Reports by Category</h2>
+      <div class="chart-box"><canvas id="chart-categories"></canvas></div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:1rem; margin-bottom:12px;">Reports by Priority</h2>
+      <div class="chart-box"><canvas id="chart-priorities"></canvas></div>
+    </div>
+    <div class="card">
+      <h2 style="font-size:1rem; margin-bottom:12px;">Submissions Over Time</h2>
+      <div class="chart-box"><canvas id="chart-timeline"></canvas></div>
+    </div>
+  </div>
+  <script id="admin-chart-data" type="application/json">{{ chart_payload_json | safe }}</script>
+
+  <!-- 2D Location Grid & Recurring Issue Groups -->
+  <div class="admin-two-col">
+    <div class="card">
+      <div class="section-header" style="margin-bottom:14px;">
+        <h2 style="margin:0; font-size:1.15rem;">Campus Location View (2D Grid)</h2>
+        <span class="field-hint">Click a building to filter queue</span>
+      </div>
+      <div class="building-grid">
+        {% for b in building_grid %}
+          <a
+            class="building-tile"
+            href="/admin?building_filter={{ b.name | urlencode }}"
+            style="{% if filters.building_filter == b.name %}border-color: var(--accent-cyan);{% endif %}"
+          >
+            <strong>{{ b.name }}</strong>
+            <div class="report-meta">
+              <span>Total: {{ b.total }}</span>
+              <span>Open: {{ b.unresolved }}</span>
+              {% if b.urgent > 0 %}
+                <span style="color:var(--accent-rose);">Urgent: {{ b.urgent }}</span>
+              {% endif %}
+            </div>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div style="display:grid; gap:20px;">
+      <div class="card">
+        <h2 style="font-size:1.15rem; margin-bottom:12px;">Recurring Issue Groups (TF-IDF)</h2>
+        {% if recurring_groups %}
+          <div style="display:grid; gap:10px;">
+            {% for item in recurring_groups %}
+              <div style="padding:12px; border-radius:10px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.03); display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                <div>
+                  <div class="mono" style="font-weight:700; color:var(--accent-cyan);">{{ item.group.group_code }}</div>
+                  <div style="font-size:0.9rem;">{{ item.group.title }}</div>
+                </div>
+                <a class="btn btn-secondary btn-sm" href="/admin?group_id={{ item.group.id }}">
+                  {{ item.count }} reports
+                </a>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="field-hint" style="margin:0;">No recurring duplicate groups clustered yet.</p>
+        {% endif %}
+      </div>
+
+      <!-- Autonomous Campus Patrol & ML Surveillance Route -->
+      <div class="card card-wave-top" style="border:1px solid rgba(56, 189, 248, 0.4);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="font-size:1.15rem; margin:0; display:flex; align-items:center; gap:8px;">
+              <span>🤖</span> Autonomous Campus Patrol &amp; ML Vision
+            </h2>
+            <span class="field-hint" style="color:#94a3b8;">Fixed-path roaming with AI hazard detection (Fire, Garbage, Broken Furniture, Obstacles)</span>
+          </div>
+          {% set main_dev = device_panel[0].device if device_panel else None %}
+          {% if main_dev %}
+            <span class="badge {% if main_dev.patrol_status == 'patrolling' %}badge-emerald{% else %}badge-info{% endif %}" style="font-size:0.8rem;">
+              {{ main_dev.patrol_status | upper }}
+            </span>
+          {% endif %}
+        </div>
+
+        {% if main_dev %}
+          <!-- Waypoint Map HUD -->
+          <div style="background:rgba(15, 23, 42, 0.7); border:1px solid rgba(124, 58, 237, 0.3); border-radius:8px; padding:12px; margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div style="font-size:0.85rem; color:#cbd5e1;">
+                <strong>Current Position:</strong>
+                <span style="color:#38bdf8;">{{ main_dev.current_waypoint or "Academic Quad Pathway" }}</span>
+              </div>
+              <div class="mono" style="font-size:0.8rem; color:#a78bfa;">
+                📍 {{ "%.6f"|format(main_dev.latitude or 32.0862) }}° N, {{ "%.6f"|format(main_dev.longitude or 76.3540) }}° E
+              </div>
+            </div>
+
+            <!-- Fixed Waypoint Route Steps -->
+            <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+              {% for wp in patrol_routes %}
+                {% set is_curr = (main_dev.current_waypoint == wp.name) or (not main_dev.current_waypoint and loop.first) %}
+                <div style="flex:1; min-width:85px; text-align:center; padding:6px 4px; border-radius:6px; background:{% if is_curr %}rgba(56, 189, 248, 0.2){% else %}rgba(255,255,255,0.03){% endif %}; border:1px solid {% if is_curr %}#38bdf8{% else %}rgba(255,255,255,0.1){% endif %};">
+                  <div style="font-size:0.7rem; color:{% if is_curr %}#38bdf8{% else %}#94a3b8{% endif %}; font-weight:700;">
+                    WP {{ wp.index }}
+                  </div>
+                  <div style="font-size:0.72rem; color:#f1f5f9; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="{{ wp.name }}">
+                    {{ wp.name.split()[0] }}
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Patrol Controls & ML Hazard Simulation Form -->
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-bottom:12px;">
+            <form method="post" action="/admin/patrol/toggle">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="device_id" value="{{ main_dev.id }}" />
+              {% if main_dev.patrol_status == "patrolling" %}
+                <input type="hidden" name="action" value="stop" />
+                <button type="submit" class="btn btn-secondary btn-sm" style="width:100%; justify-content:center;">
+                  ⏸️ Pause Autonomous Patrol
+                </button>
+              {% else %}
+                <input type="hidden" name="action" value="start" />
+                <button type="submit" class="btn btn-primary btn-sm" style="width:100%; justify-content:center;">
+                  ▶️ Start Fixed-Route Patrol
+                </button>
+              {% endif %}
+            </form>
+
+            <form method="post" action="/admin/patrol/trigger-scan" style="display:flex; gap:6px;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="device_id" value="{{ main_dev.id }}" />
+              <select name="hazard_type" style="font-size:0.8rem; padding:0.35rem 0.5rem; flex:1;">
+                {% for code, label, sev in hazard_types %}
+                  <option value="{{ code }}">ML {{ sev }}: {{ code | title }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-danger btn-sm" title="Simulate ML Vision Detection">
+                Trigger ML Alert
+              </button>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+
+      <!-- Robot Panel -->
+      <div class="card">
+        <h2 style="font-size:1.15rem; margin-bottom:12px;">Raspberry Pi Robot Fleet &amp; Evidence Queue</h2>
+        {% if device_panel %}
+          <div style="display:grid; gap:10px; margin-bottom:14px;">
+            {% for d in device_panel %}
+              <div style="padding:12px; border-radius:10px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.03); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div>
+                  <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                    <strong>{{ d.device.name }}</strong>
+                    <span class="mono field-hint">{{ d.device.device_uid }}</span>
+                    {% if d.device.is_simulated %}
+                      <span class="badge badge-amber">SIMULATED</span>
+                    {% endif %}
+                  </div>
+                  <div class="field-hint" style="margin-top:4px;">{{ d.label }}</div>
+                </div>
+                {% if d.device.emergency_stop %}
+                  <form method="post" action="/admin/robot-devices/{{ d.device.id }}/clear-estop">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                    <button type="submit" class="btn btn-secondary btn-sm">Clear E-Stop</button>
+                  </form>
+                {% else %}
+                  <form method="post" action="/admin/robot-devices/{{ d.device.id }}/emergency-stop">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                    <button type="submit" class="btn btn-danger btn-sm">Emergency Stop</button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="field-hint">No robot devices registered yet.</p>
+        {% endif %}
+
+        <h3 style="font-size:0.95rem; margin-bottom:8px;">
+          Evidence Awaiting Human Review ({{ evidence_awaiting_review | length }})
+        </h3>
+        {% if evidence_awaiting_review %}
+          <div style="display:grid; gap:8px;">
+            {% for job in evidence_awaiting_review %}
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px; border-radius:8px; border:1px solid rgba(34,211,238,0.3); background:rgba(34,211,238,0.06);">
+                <div>
+                  <span class="mono">{{ job.job_code }}</span> · Report <span class="mono">{{ job.report.reference_code }}</span>
+                  {% if job.is_simulated %}<span class="badge badge-amber">SIMULATED</span>{% endif %}
+                </div>
+                <a class="btn btn-primary btn-sm" href="/admin/reports/{{ job.report_id }}">Review Evidence</a>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="field-hint" style="margin:0;">No robot evidence waiting for human review.</p>
+        {% endif %}
+
+        {% if recent_jobs %}
+          <h3 style="font-size:0.95rem; margin:16px 0 8px;">Recent Inspection Jobs</h3>
+          <div style="display:grid; gap:6px;">
+            {% for job in recent_jobs[:5] %}
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.85rem;">
+                <span>
+                  <span class="mono">{{ job.job_code }}</span>
+                  (<a href="/admin/reports/{{ job.report_id }}" style="color:var(--accent-cyan);">{{ job.report.reference_code }}</a>)
+                  {% if job.is_simulated %}<span class="badge badge-amber">SIMULATED</span>{% endif %}
+                </span>
+                <span class="badge {{ job.status | robot_job_badge }}">{{ job.status | robot_job_label }}</span>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Search & Filters -->
+  <div class="card" style="margin-bottom: 24px;">
+    <h2 style="font-size:1.1rem; margin-bottom:14px;">Search &amp; Filter Reports</h2>
+    <form method="get" action="/admin" class="filter-bar">
+      <div class="form-group" style="margin:0;">
+        <label for="q">Search</label>
+        <input id="q" name="q" type="text" value="{{ filters.q }}" placeholder="Ref, text, location, CMP-..." />
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="status_filter">Status</label>
+        <select id="status_filter" name="status_filter">
+          <option value="">All Statuses</option>
+          {% for s in statuses %}
+            <option value="{{ s }}" {% if filters.status_filter == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="category_filter">Category</label>
+        <select id="category_filter" name="category_filter">
+          <option value="">All Categories</option>
+          {% for val, lbl in categories %}
+            <option value="{{ val }}" {% if filters.category_filter == val %}selected{% endif %}>{{ lbl }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="priority_filter">Priority</label>
+        <select id="priority_filter" name="priority_filter">
+          <option value="">All Priorities</option>
+          {% for p in priorities %}
+            <option value="{{ p }}" {% if filters.priority_filter == p %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="building_filter">Building</label>
+        <select id="building_filter" name="building_filter">
+          <option value="">All Buildings</option>
+          {% for b in buildings %}
+            <option value="{{ b }}" {% if filters.building_filter == b %}selected{% endif %}>{{ b }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="date_from">From Date</label>
+        <input id="date_from" name="date_from" type="date" value="{{ filters.date_from }}" />
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label for="date_to">To Date</label>
+        <input id="date_to" name="date_to" type="date" value="{{ filters.date_to }}" />
+      </div>
+      <div class="cta-row">
+        <button type="submit" class="btn btn-primary btn-sm">Apply Filters</button>
+        <a class="btn btn-secondary btn-sm" href="/admin">Reset</a>
+      </div>
+    </form>
+  </div>
+
+  <!-- Reports Queue -->
+  <div class="card card-wave-top">
+    <div class="section-header" style="margin-bottom:14px;">
+      <h2 style="margin:0;">Complaints &amp; Suggestions Queue ({{ reports | length }})</h2>
+    </div>
+
+    {% if reports %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Ref / Anon ID</th>
+              <th>Summary</th>
+              <th>Category &amp; Priority</th>
+              <th>Location</th>
+              <th>Status &amp; Assignment</th>
+              <th>Updated</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in reports %}
+              <tr>
+                <td>
+                  <div class="mono" style="font-weight:700; color:var(--accent-cyan);">{{ r.reference_code }}</div>
+                  <div class="mono field-hint">{{ r.author.anon_id }}</div>
+                  {% if r.duplicate_group %}
+                    <span class="badge badge-indigo mono" style="margin-top:4px;">{{ r.duplicate_group.group_code }}</span>
+                  {% endif %}
+                </td>
+                <td style="max-width:300px;">
+                  <div>{{ r.description[:130] }}{% if r.description|length > 130 %}...{% endif %}</div>
+                  {% if r.urgency_reason %}
+                    <div class="field-hint" style="color:#fecdd3; margin-top:4px;">{{ r.urgency_reason }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  <div><span class="badge badge-info">{{ r.category | title }}</span></div>
+                  <div style="margin-top:6px;"><span class="badge {{ r.priority | priority_badge }}">{{ r.priority }}</span></div>
+                </td>
+                <td>
+                  <div><strong>{{ r.building }}</strong></div>
+                  <div class="field-hint">{{ r.floor }} · {{ r.location_text }}</div>
+                </td>
+                <td>
+                  <div><span class="badge {{ r.status | status_badge }}">{{ r.status }}</span></div>
+                  {% if r.is_withdrawn %}
+                    <div class="field-hint" style="color:var(--accent-rose);">Withdrawn</div>
+                  {% endif %}
+                  <div class="field-hint" style="margin-top:4px;">{{ r.assigned_to or "Unassigned" }}</div>
+                </td>
+                <td class="field-hint">{{ r.updated_at | format_dt }}</td>
+                <td>
+                  <a class="btn btn-secondary btn-sm" href="/admin/reports/{{ r.id }}" style="width:100%; justify-content:center; margin-bottom:4px;">Inspect</a>
+                  <button type="button" class="btn btn-primary btn-sm" onclick="dispatchToCoords({{ r.latitude or 32.0862 }}, {{ r.longitude or 76.3540 }}, '{{ r.building | escape }} ({{ r.location_text | escape }})');" style="font-size:0.75rem; width:100%; justify-content:center;" title="Dispatch Rover to Student Coordinates">
+                    🚀 Dispatch
+                  </button>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div style="text-align:center; padding:42px 16px;">
+        <h3>No reports found</h3>
+        <p class="field-hint">
+          {% if summary.total == 0 %}
+            No student or faculty submissions exist yet. New reports submitted on the portal will appear here for triage and inspection.
+          {% else %}
+            No reports match your current search or filter criteria. Try resetting the filters above.
+          {% endif %}
+        </p>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+// =============================================================================
+// Autonomous Surveillance Rover, Live Video, ML Detection & Map Engine
+// Rajiv Gandhi Government College Nagrota Bagwan
+// =============================================================================
+
+const NAGROTA_BAGWAN_COORDS = [32.086200, 76.354000];
+let campusMap = null;
+let roverMarker = null;
+let dispatchRouteLine = null;
+let patrolRouteLine = null;
+let targetMarker = null;
+
+// Campus Waypoints Data
+const CAMPUS_WAYPOINTS = [
+  { name: "Academic Wing Pathway", lat: 32.086200, lon: 76.353800, sector: 1 },
+  { name: "Central Library Walkway & Plaza", lat: 32.086550, lon: 76.354250, sector: 2 },
+  { name: "Science & Computer Labs Block", lat: 32.086850, lon: 76.354600, sector: 3 },
+  { name: "Canteen Quadrangle", lat: 32.086350, lon: 76.354900, sector: 4 },
+  { name: "Mechanical & Civil Workshops", lat: 32.085800, lon: 76.354300, sector: 5 },
+  { name: "Administrative & Main Gate Corridor", lat: 32.085600, lon: 76.353600, sector: 6 }
+];
+
+// Initialize Campus Leaflet Map
+function initCampusMap() {
+  const mapContainer = document.getElementById("campus-interactive-map");
+  if (!mapContainer || campusMap) return;
+
+  try {
+    if (typeof L === "undefined") {
+      // Leaflet still loading or offline fallback
+      mapContainer.innerHTML = '<div style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; color:#38bdf8; text-align:center; padding:20px;">' +
+        '<div style="font-size:2rem; margin-bottom:8px;">🗺️</div>' +
+        '<strong>Rajiv Gandhi Government College Nagrota Bagwan</strong>' +
+        '<div style="font-size:0.8rem; color:#94a3b8; margin-top:4px;">Campus Patrol Grid Coordinates: 32.0862° N, 76.3540° E</div>' +
+        '<div style="font-size:0.75rem; color:#a78bfa; margin-top:8px;">Rover active on Sector 1: Academic Wing Pathway</div>' +
+        '</div>';
+      return;
+    }
+
+    campusMap = L.map("campus-interactive-map", {
+      center: NAGROTA_BAGWAN_COORDS,
+      zoom: 17,
+      zoomControl: true
+    });
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors | Rajiv Gandhi Govt College",
+      maxZoom: 19
+    }).addTo(campusMap);
+
+    // Plot campus roads connecting sectors
+    const roadPathCoords = CAMPUS_WAYPOINTS.map(wp => [wp.lat, wp.lon]);
+    roadPathCoords.push([CAMPUS_WAYPOINTS[0].lat, CAMPUS_WAYPOINTS[0].lon]); // loop back
+
+    patrolRouteLine = L.polyline(roadPathCoords, {
+      color: "#8b5cf6",
+      weight: 4,
+      opacity: 0.75,
+      dashArray: "6, 8"
+    }).addTo(campusMap);
+
+    // Add waypoint markers
+    CAMPUS_WAYPOINTS.forEach(wp => {
+      const icon = L.divIcon({
+        className: "campus-wp-marker",
+        html: `<div style="background:#0f172a; border:2px solid #38bdf8; border-radius:50%; width:22px; height:22px; display:flex; align-items:center; justify-content:center; color:#38bdf8; font-size:10px; font-weight:700;">${wp.sector}</div>`,
+        iconSize: [22, 22]
+      });
+      L.marker([wp.lat, wp.lon], { icon }).addTo(campusMap)
+        .bindPopup(`<strong>${wp.name}</strong><br>Sector ${wp.sector} (Patrol Circuit)<br>📍 ${wp.lat.toFixed(6)}, ${wp.lon.toFixed(6)}`);
+    });
+
+    // Rover Marker
+    const roverIcon = L.divIcon({
+      className: "rover-live-marker",
+      html: '<div style="position:relative; width:34px; height:34px; display:flex; align-items:center; justify-content:center;">' +
+            '<div style="position:absolute; width:100%; height:100%; border-radius:50%; background:rgba(34,211,238,0.3); animation:pulse 1.5s infinite;"></div>' +
+            '<div style="background:#0284c7; border:2px solid #fff; border-radius:50%; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-size:14px; box-shadow:0 0 12px #38bdf8;">🤖</div>' +
+            '</div>',
+      iconSize: [34, 34],
+      iconAnchor: [17, 17]
+    });
+
+    roverMarker = L.marker(NAGROTA_BAGWAN_COORDS, { icon: roverIcon }).addTo(campusMap)
+      .bindPopup("<strong>Surveillance Rover Unit</strong><br>Status: Patrol Ready<br>Sensor Obstacle Avoidance: Active");
+
+  } catch (err) {
+    console.error("Map initialization error:", err);
+  }
+}
+
+// Function to Dispatch Rover to arbitrary Coordinates
+window.dispatchToCoords = function(lat, lon, locName) {
+  const latInput = document.getElementById("dispatch-lat");
+  const lonInput = document.getElementById("dispatch-lon");
+  const nameInput = document.getElementById("dispatch-loc-name");
+  if (latInput) latInput.value = parseFloat(lat).toFixed(6);
+  if (lonInput) lonInput.value = parseFloat(lon).toFixed(6);
+  if (nameInput) nameInput.value = locName || "Dispatched Target Location";
+
+  // Scroll to dispatch map section
+  const section = document.getElementById("section-dispatch-map");
+  if (section) section.scrollIntoView({ behavior: "smooth", block: "center" });
+
+  // Update target marker on map
+  if (campusMap && typeof L !== "undefined") {
+    if (targetMarker) campusMap.removeLayer(targetMarker);
+    const targetIcon = L.divIcon({
+      className: "target-dispatch-marker",
+      html: '<div style="background:#ef4444; color:#fff; border:2px solid #fff; border-radius:50%; width:26px; height:26px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; box-shadow:0 0 10px #ef4444;">📍</div>',
+      iconSize: [26, 26]
+    });
+    targetMarker = L.marker([lat, lon], { icon: targetIcon }).addTo(campusMap)
+      .bindPopup(`<strong>Target: ${locName}</strong><br>Dispatched GPS: ${lat.toFixed(6)}, ${lon.toFixed(6)}`).openPopup();
+
+    // Draw planned road route
+    if (roverMarker) {
+      if (dispatchRouteLine) campusMap.removeLayer(dispatchRouteLine);
+      const roverPos = roverMarker.getLatLng();
+      dispatchRouteLine = L.polyline([roverPos, [lat, lon]], {
+        color: "#22c55e",
+        weight: 5,
+        opacity: 0.9,
+        dashArray: "8, 6"
+      }).addTo(campusMap);
+      campusMap.fitBounds(dispatchRouteLine.getBounds(), { padding: [40, 40] });
+    }
+  }
+
+  // Trigger dispatch request
+  submitCustomDispatch(lat, lon, locName);
+};
+
+// =============================================================================
+// Arduino SmartElex Motor Driver & 2-Meter Dispatch Engine
+// =============================================================================
+
+let currentSpeed = 180;
+let activeCommand = 'S';
+let continuousDrivingTimer = null;
+let latestDistanceCm = null;
+
+// UI References
+const hudPort = document.getElementById('hud-port-badge');
+const statusBadge = document.getElementById('arduino-status-badge');
+const statusText = document.getElementById('arduino-status-text');
+const currentSteerBadge = document.getElementById('current-steer-badge');
+const steerSelect = document.getElementById('steer-select');
+const btnInvertDir = document.getElementById('btn-invert-dir');
+const hudMotionBadge = document.getElementById('hud-motion-badge');
+const speedSlider = document.getElementById('speed-slider');
+const speedDisplay = document.getElementById('speed-display-text');
+const speedPercent = document.getElementById('speed-percent-label');
+const presetButtons = document.querySelectorAll('.speed-preset-btn');
+const btnTestDrive = document.getElementById('btn-test-drive');
+const btnDispatch2mAction = document.getElementById('btn-dispatch-2m-action');
+const holdModeToggle = document.getElementById('hold-mode-toggle') || { checked: true };
+const autoStopToggle = document.getElementById('auto-stop-toggle') || { checked: true };
+const logLine = document.getElementById('arduino-log-line');
+
+const dirButtons = {
+  'F': document.getElementById('btn-dir-f'),
+  'B': document.getElementById('btn-dir-b'),
+  'L': document.getElementById('btn-dir-l'),
+  'R': document.getElementById('btn-dir-r'),
+  'S': document.getElementById('btn-dir-s')
+};
+
+function appendLog(msg, type = 'sys') {
+  if (!logLine) return;
+  const timeStr = new Date().toLocaleTimeString();
+  logLine.textContent = `[${timeStr}] ${msg}`;
+  if (type === 'err') logLine.style.color = '#f87171';
+  else if (type === 'ack') logLine.style.color = '#4ade80';
+  else logLine.style.color = '#38bdf8';
+}
+
+async function sendCommand(cmd, speed = null) {
+  try {
+    const payload = { cmd };
+    if (speed !== null) payload.speed = speed;
+
+    const res = await fetch('/api/cmd', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const data = await res.json();
+    if (data.success) {
+      appendLog(`ACK: ${data.ack || cmd}`, 'ack');
+      updateArduinoHUD(data.status);
+    } else {
+      appendLog(`ERR: ${data.error || 'Command rejected'}`, 'err');
+    }
+  } catch (err) {
+    appendLog(`COMM ERROR: ${err.message}`, 'err');
+    updateConnectionStatus(false);
+  }
+}
+
+function updateArduinoHUD(status) {
+  if (!status) return;
+  updateConnectionStatus(status.connected);
+  if (hudPort) hudPort.textContent = status.port || '/dev/ttyUSB0';
+
+  if (status.steer && currentSteerBadge) {
+    const labels = { 1: '1 TIRE', 2: 'SPIN', 3: 'PIVOT' };
+    currentSteerBadge.textContent = labels[status.steer] || `MODE ${status.steer}`;
+    if (steerSelect && document.activeElement !== steerSelect) {
+      steerSelect.value = status.steer;
+    }
+  }
+
+  if (status.inverted !== undefined && btnInvertDir) {
+    btnInvertDir.style.borderColor = status.inverted ? 'rgba(56, 189, 248, 0.8)' : 'rgba(255, 255, 255, 0.15)';
+    btnInvertDir.style.color = status.inverted ? '#38bdf8' : '#e2e8f0';
+  }
+
+  const dirNames = { 'F': 'FORWARD', 'B': 'BACKWARD', 'L': 'LEFT', 'R': 'RIGHT', 'S': 'STOPPED' };
+  const motionStr = dirNames[status.last_action] || (status.is_moving ? 'MOVING' : 'STOPPED');
+  if (hudMotionBadge) {
+    hudMotionBadge.textContent = motionStr;
+    hudMotionBadge.style.color = status.is_moving ? '#4ade80' : '#38bdf8';
+  }
+
+  if (status.speed !== undefined && speedDisplay && speedPercent) {
+    const sp = status.speed;
+    const pct = Math.round((sp / 255) * 100);
+    speedDisplay.textContent = `${sp} (${pct}%)`;
+    speedPercent.textContent = `${pct}% SPEED`;
+    if (speedSlider && document.activeElement !== speedSlider) {
+      speedSlider.value = sp;
+    }
+  }
+
+  // Update taskbar pill
+  const ardPill = document.getElementById("taskbar-arduino-status-pill");
+  if (ardPill) {
+    if (status.connected) {
+      ardPill.className = "badge badge-emerald";
+      ardPill.textContent = `ARDUINO: ONLINE (${status.port || '/dev/ttyUSB0'})`;
+    } else {
+      ardPill.className = "badge badge-warning";
+      ardPill.textContent = "ARDUINO: DISCONNECTED";
+    }
+  }
+}
+
+function updateConnectionStatus(connected) {
+  if (!statusBadge || !statusText) return;
+  if (connected) {
+    statusBadge.className = 'badge badge-emerald connected';
+    statusText.textContent = 'ARDUINO: ONLINE';
+  } else {
+    statusBadge.className = 'badge badge-rose';
+    statusText.textContent = 'ARDUINO: DISCONNECTED';
+  }
+}
+
+function setSpeed(value) {
+  currentSpeed = parseInt(value, 10);
+  if (speedSlider) speedSlider.value = currentSpeed;
+  const pct = Math.round((currentSpeed / 255) * 100);
+  if (speedDisplay) speedDisplay.textContent = `${currentSpeed} (${pct}%)`;
+  if (speedPercent) speedPercent.textContent = `${pct}% SPEED`;
+
+  presetButtons.forEach(btn => {
+    btn.classList.toggle('active', parseInt(btn.dataset.speed, 10) === currentSpeed);
+  });
+
+  appendLog(`Speed set to ${currentSpeed} (${pct}%)`, 'sys');
+  sendCommand('V', currentSpeed);
+}
+
+function startMotion(cmd) {
+  if (cmd === 'F' && autoStopToggle.checked && latestDistanceCm !== null && latestDistanceCm < 30.0) {
+    appendLog(`[OBSTACLE ALERT] Obstacle ahead at ${latestDistanceCm} cm! Movement blocked.`, 'err');
+    return;
+  }
+
+  activeCommand = cmd;
+  Object.keys(dirButtons).forEach(k => {
+    if (dirButtons[k]) dirButtons[k].classList.remove('active');
+  });
+  if (dirButtons[cmd]) dirButtons[cmd].classList.add('active');
+
+  appendLog(`Driving ${cmd} at speed ${currentSpeed}...`, 'sys');
+  sendCommand(cmd, currentSpeed);
+
+  clearInterval(continuousDrivingTimer);
+  if (cmd !== 'S') {
+    continuousDrivingTimer = setInterval(() => {
+      fetch('/api/heartbeat', { method: 'POST' }).catch(() => {});
+    }, 500);
+  }
+}
+
+function stopMotion() {
+  clearInterval(continuousDrivingTimer);
+  activeCommand = 'S';
+
+  Object.keys(dirButtons).forEach(k => {
+    if (dirButtons[k]) dirButtons[k].classList.remove('active');
+  });
+  if (dirButtons['S']) {
+    dirButtons['S'].classList.add('active');
+    setTimeout(() => dirButtons['S'].classList.remove('active'), 250);
+  }
+
+  appendLog('Motors stopped.', 'ack');
+  sendCommand('S');
+}
+
+// Dynamically inject captured 2m photos into the Surveillance Photo Grid
+function addDispatchedPhotosToGrid(photos) {
+  if (!photos || photos.length === 0) return;
+  const grid = document.getElementById("ml-photos-grid");
+  if (!grid) return;
+
+  // Remove empty placeholder if any
+  const emptyPlaceholder = grid.querySelector("div[style*='grid-column: 1 / -1']");
+  if (emptyPlaceholder) emptyPlaceholder.remove();
+
+  photos.forEach(p => {
+    const card = document.createElement("div");
+    card.className = "ml-photo-card";
+    card.setAttribute("data-tab-group", "surveillance");
+    card.style.cssText = "background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.6); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; transition: transform 0.2s, box-shadow 0.2s; box-shadow: 0 0 16px rgba(56, 189, 248, 0.2);";
+    card.innerHTML = `
+      <div style="position: relative;">
+        <img
+          src="${p.image_url}"
+          alt="${p.hazard_label}"
+          style="width: 100%; height: 180px; object-fit: cover; display: block;"
+          loading="lazy"
+        />
+        <div style="position: absolute; top: 8px; left: 8px; background: rgba(0, 0, 0, 0.85); backdrop-filter: blur(4px); padding: 3px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 700; color: #38bdf8; border: 1px solid currentColor;">
+          🛰️ SURVEILLANCE • 2.0M DISPATCH
+        </div>
+        <div style="position: absolute; bottom: 6px; right: 8px; background: rgba(0, 0, 0, 0.85); padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; color: #38bdf8;">
+          📍 ${(p.latitude || 32.0862).toFixed(6)}, ${(p.longitude || 76.3540).toFixed(6)}
+        </div>
+      </div>
+      <div style="padding: 12px; display: flex; flex-direction: column; flex: 1; justify-content: space-between;">
+        <div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <strong style="color: #f1f5f9; font-size: 0.95rem;">${p.hazard_label}</strong>
+            <span class="mono" style="font-size: 0.75rem; color: #38bdf8;">${p.incident_code}</span>
+          </div>
+          <div style="font-size: 0.8rem; color: #cbd5e1; margin-bottom: 6px;">
+            <strong>Sector:</strong> ${p.location_name}
+          </div>
+          <p style="font-size: 0.78rem; color: #94a3b8; line-height: 1.4; margin-bottom: 10px;">
+            ${p.summary}
+          </p>
+        </div>
+        <div style="font-size: 0.72rem; color: #64748b; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 8px; display: flex; justify-content: space-between; align-items: center;">
+          <span>⏱️ ${p.created_at}</span>
+          <span class="badge badge-cyan" style="font-size: 0.7rem;">Arduino Verified</span>
+        </div>
+      </div>
+    `;
+    grid.prepend(card);
+  });
+
+  // Update counters
+  const survBadge = document.getElementById("surveillance-count-badge");
+  if (survBadge) {
+    const cur = parseInt(survBadge.textContent, 10) || 0;
+    survBadge.textContent = cur + photos.length;
+  }
+  const topBadge = document.getElementById("top-ml-count-badge");
+  if (topBadge) {
+    const cur = parseInt(topBadge.textContent, 10) || 0;
+    topBadge.textContent = cur + photos.length;
+  }
+
+  // Switch filter to surveillance tab automatically so user immediately sees the photos!
+  const survFilterBtn = document.getElementById("filter-btn-surveillance");
+  if (survFilterBtn) {
+    survFilterBtn.click();
+  }
+
+  // Smooth scroll to surveillance photos section
+  const section = document.getElementById("section-ml-photos");
+  if (section) {
+    setTimeout(() => {
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 400);
+  }
+}
+
+// Handle Custom Dispatch API Request
+function submitCustomDispatch(lat, lon, locName) {
+  const statusMsg = document.getElementById("dispatch-status-msg");
+  if (statusMsg) {
+    statusMsg.innerHTML = `🚀 <strong style="color:#38bdf8;">DISPATCH INITIATED:</strong> Arduino SmartElex motor driver driving 2.0 meters forward at 180 PWM... Camera vision & ultrasonic sensors active...`;
+  }
+
+  fetch("/admin/rover/dispatch-custom", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      latitude: parseFloat(lat),
+      longitude: parseFloat(lon),
+      location_name: locName
+    })
+  })
+  .then(res => res.json())
+  .then(data => {
+    if (data.success) {
+      if (statusMsg) {
+        statusMsg.innerHTML = `✅ <strong style="color:#22c55e;">2.0M DISPATCH COMPLETE:</strong> ${data.message}`;
+      }
+      if (data.arduino_status) {
+        updateArduinoHUD(data.arduino_status);
+      }
+      if (data.photos && data.photos.length > 0) {
+        addDispatchedPhotosToGrid(data.photos);
+      }
+    } else if (statusMsg) {
+      statusMsg.innerHTML = `⚠️ <strong style="color:#f87171;">Dispatch Error:</strong> ${data.error || 'Failed to dispatch'}`;
+    }
+  })
+  .catch(err => {
+    console.error("Dispatch request error:", err);
+    if (statusMsg) statusMsg.innerHTML = `❌ <strong style="color:#f87171;">Comm Error:</strong> ${err.message}`;
+  });
+}
+
+// Custom Dispatch Form submit event
+document.addEventListener("DOMContentLoaded", function() {
+  initCampusMap();
+
+  const dispatchForm = document.getElementById("form-custom-dispatch");
+  if (dispatchForm) {
+    dispatchForm.addEventListener("submit", function(e) {
+      e.preventDefault();
+      const lat = parseFloat(document.getElementById("dispatch-lat").value) || 32.086200;
+      const lon = parseFloat(document.getElementById("dispatch-lon").value) || 76.354000;
+      const loc = document.getElementById("dispatch-loc-name").value || "Custom Campus Sector";
+      window.dispatchToCoords(lat, lon, loc);
+    });
+  }
+
+  // Quick Action: 2m Move & Photos
+  if (btnDispatch2mAction) {
+    btnDispatch2mAction.addEventListener("click", function() {
+      const lat = parseFloat(document.getElementById("dispatch-lat")?.value) || 32.086200;
+      const lon = parseFloat(document.getElementById("dispatch-lon")?.value) || 76.354000;
+      const loc = document.getElementById("dispatch-loc-name")?.value || "Science Block Courtyard";
+      submitCustomDispatch(lat, lon, loc);
+    });
+  }
+
+  // Steering & Tuning
+  if (steerSelect) {
+    steerSelect.addEventListener('change', () => {
+      appendLog(`Switching to Steering Mode ${steerSelect.value}...`, 'sys');
+      sendCommand(`K ${steerSelect.value}`);
+    });
+  }
+
+  if (btnInvertDir) {
+    btnInvertDir.addEventListener('click', () => {
+      appendLog('Inverting Direction Polarity...', 'sys');
+      sendCommand('I');
+    });
+  }
+
+  if (btnTestDrive) {
+    btnTestDrive.addEventListener('click', () => {
+      appendLog('Testing Forward Drive (1.0 sec)...', 'sys');
+      startMotion('F');
+      setTimeout(() => stopMotion(), 1000);
+    });
+  }
+
+  // Speed Control
+  if (speedSlider) {
+    speedSlider.addEventListener('input', (e) => setSpeed(e.target.value));
+  }
+  presetButtons.forEach(btn => {
+    btn.addEventListener('click', () => setSpeed(btn.dataset.speed));
+  });
+
+  // D-Pad Event Handlers
+  Object.entries(dirButtons).forEach(([cmd, btn]) => {
+    if (!btn) return;
+    if (cmd === 'S') {
+      btn.addEventListener('click', stopMotion);
+      return;
+    }
+
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      startMotion(cmd);
+    });
+
+    const handleRelease = (e) => {
+      e.preventDefault();
+      try { btn.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (holdModeToggle.checked) stopMotion();
+    };
+
+    btn.addEventListener('pointerup', handleRelease);
+    btn.addEventListener('pointercancel', handleRelease);
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (!holdModeToggle.checked) startMotion(cmd);
+    });
+  });
+
+  // Category Filter Buttons
+  const filterBtns = document.querySelectorAll(".ml-filter-btn");
+  filterBtns.forEach(btn => {
+    btn.addEventListener("click", function() {
+      filterBtns.forEach(b => b.classList.remove("active"));
+      this.classList.add("active");
+      const filter = this.getAttribute("data-filter");
+
+      const photoCards = document.querySelectorAll(".ml-photo-card");
+      photoCards.forEach(card => {
+        const group = card.getAttribute("data-tab-group");
+        if (filter === "all" || group === filter) {
+          card.style.display = "flex";
+        } else {
+          card.style.display = "none";
+        }
+      });
+    });
+  });
+
+  // Siren Test Pulse Button
+  const btnTestSiren = document.getElementById("btn-test-siren-pulse");
+  if (btnTestSiren) {
+    btnTestSiren.addEventListener("click", function() {
+      const text = document.getElementById("siren-alert-status-text");
+      if (text) text.innerHTML = "🚨 <strong style='color:#f87171;'>TESTING PULSE:</strong> Siren energized for 2.5s on Pins 10, 14, 15...";
+      fetch("/admin/rover/siren/test", { method: "POST" })
+        .then(res => res.json())
+        .then(d => {
+          setTimeout(() => {
+            if (text) text.innerHTML = "Hardware relay in standby. Automatically triggers when Fire Flame is detected.";
+          }, 3000);
+        });
+    });
+  }
+
+  // Siren Mute Button
+  const btnMuteSiren = document.getElementById("btn-mute-siren");
+  if (btnMuteSiren) {
+    btnMuteSiren.addEventListener("click", function() {
+      fetch("/admin/rover/siren/mute", { method: "POST" });
+    });
+  }
+
+  // Reconnect Video Stream Button
+  const btnReconnect = document.getElementById("btn-reconnect-stream");
+  const streamImg = document.getElementById("rover-live-feed-img");
+  if (btnReconnect && streamImg) {
+    btnReconnect.addEventListener("click", function() {
+      streamImg.src = "/admin/rover/live-feed?t=" + new Date().getTime();
+    });
+  }
+
+  // Start Live Telemetry Polling Loop (every 1.8 seconds)
+  setInterval(pollRoverTelemetry, 1800);
+  pollRoverTelemetry();
+});
+
+// Telemetry Polling Function
+function pollRoverTelemetry() {
+  fetch("/admin/rover/telemetry")
+    .then(res => res.json())
+    .then(data => {
+      if (!data || !data.telemetry) return;
+      const t = data.telemetry;
+
+      // Update text fields
+      const latEl = document.getElementById("telemetry-lat");
+      const lonEl = document.getElementById("telemetry-lon");
+      const speedEl = document.getElementById("telemetry-speed-heading");
+      const areaEl = document.getElementById("telemetry-area");
+      const frontSensorEl = document.getElementById("sensor-front-val");
+      const frontBarEl = document.getElementById("sensor-front-bar");
+      const rearSensorEl = document.getElementById("sensor-rear-val");
+      const rearBarEl = document.getElementById("sensor-rear-bar");
+
+      if (latEl && t.latitude) latEl.textContent = t.latitude.toFixed(6);
+      if (lonEl && t.longitude) lonEl.textContent = t.longitude.toFixed(6);
+      if (speedEl) speedEl.textContent = `${(t.heading || 45).toFixed(0)}° NE • ${(t.speed || 1.2).toFixed(1)} km/h`;
+      if (areaEl) areaEl.textContent = data.current_waypoint || t.area_name || "Nagrota Bagwan Campus";
+
+      // Distance sensors
+      const frontCm = t.obstacle_front_cm || 135.0;
+      latestDistanceCm = frontCm;
+      const rearCm = t.obstacle_back_cm || 240.0;
+      if (frontSensorEl) {
+        const isNear = frontCm < 60;
+        frontSensorEl.textContent = `${frontCm.toFixed(0)} cm ${isNear ? '(Obstacle Detected!)' : '(Clear)'}`;
+        frontSensorEl.style.color = isNear ? '#f87171' : '#38bdf8';
+      }
+      if (frontBarEl) {
+        const pct = Math.min(100, Math.max(10, (frontCm / 200.0) * 100));
+        frontBarEl.style.width = pct + "%";
+        frontBarEl.style.background = frontCm < 60 ? '#f87171' : '#38bdf8';
+      }
+      if (rearSensorEl) rearSensorEl.textContent = `${rearCm.toFixed(0)} cm (Clear)`;
+      if (rearBarEl) {
+        const pct = Math.min(100, Math.max(10, (rearCm / 300.0) * 100));
+        rearBarEl.style.width = pct + "%";
+      }
+
+      // Update Arduino SmartElex HUD from telemetry
+      if (data.arduino) {
+        updateArduinoHUD(data.arduino);
+      }
+
+      // Update rover position on map
+      if (campusMap && roverMarker && t.latitude && t.longitude) {
+        roverMarker.setLatLng([t.latitude, t.longitude]);
+      }
+
+      // Update taskbar patrol badge
+      const patrolPill = document.getElementById("taskbar-patrol-status-pill");
+      if (patrolPill && data.patrol_status) {
+        if (data.patrol_status === "patrolling") {
+          patrolPill.className = "badge badge-emerald";
+          patrolPill.textContent = "SURVEILLANCE ACTIVE";
+        } else {
+          patrolPill.className = "badge badge-info";
+          patrolPill.textContent = "PATROL STANDBY";
+        }
+      }
+    })
+    .catch(err => {
+      // Quiet fail on network hiccup
+    });
+}
+</script>
+{% endblock %}
+

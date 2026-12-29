@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Error {{ status_code }}{% endblock %}
+
+{% block content %}
+<section class="auth-wrapper">
+  <div class="card card-wave-top">
+    <span class="badge badge-rose">HTTP {{ status_code }}</span>
+    <h1 style="margin-top: 14px;">Unable to complete request</h1>
+    <p class="field-hint">{{ message }}</p>
+    <div class="cta-row" style="margin-top: 20px;">
+      <a class="btn btn-primary" href="/">Return Home</a>
+      {% if current_user %}
+        <a class="btn btn-secondary" href="/my-reports">My Reports</a>
+      {% else %}
+        <a class="btn btn-secondary" href="/login">Sign In</a>
+      {% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}
+

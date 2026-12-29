@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+
+{% block title %}Settings & Configuration | Rover Detection System{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <div class="page-header-card">
+        <div class="page-header-title">
+            <h2><i class="fa-solid fa-sliders"></i> SYSTEM SETTINGS & HARDWARE CONFIGURATION</h2>
+            <p>Configure RTSP camera credentials, Raspberry Pi GPIO siren pins (10 & 14), and relay polarity.</p>
+        </div>
+    </div>
+
+    <div class="settings-grid">
+
+        <!-- 1. RTSP CAMERA CONFIGURATION -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-video"></i>
+                    <span>CAMERA & RTSP STREAM CONFIGURATION</span>
+                </div>
+                <span class="badge badge-info">{{ stream.source }}</span>
+            </div>
+            <div class="card-body">
+                <div class="form-group">
+                    <label>RTSP Camera URL (for VLC / PyAV):</label>
+                    <input type="text" class="form-input" readonly value="rtsp://10.174.197.94:5543/live/channel0">
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-half">
+                        <label>Camera Username:</label>
+                        <input type="text" class="form-input" readonly value="admin">
+                    </div>
+                    <div class="form-group col-half">
+                        <label>Camera Password:</label>
+                        <input type="password" class="form-input" readonly value="saksham929">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Full Authenticated RTSP Stream URI:</label>
+                    <input type="text" class="form-input" readonly value="rtsp://admin:saksham929@10.174.197.94:5543/live/channel0">
+                    <small class="text-muted">Use this exact string in VLC Media Player via <code>Media &gt; Open Network Stream</code>.</small>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-primary" onclick="triggerCameraReconnect()">
+                        <i class="fa-solid fa-arrows-rotate"></i> Reconnect RTSP Stream
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. BLUETOOTH SPEAKER & VOICE ALERT CONFIGURATION -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-brands fa-bluetooth"></i>
+                    <span>BLUETOOTH WIRELESS SPEAKER CONFIGURATION</span>
+                </div>
+                <span class="badge badge-success" id="settings-speaker-badge">{{ speaker.status }}</span>
+            </div>
+            <div class="card-body">
+                <div class="form-row">
+                    <div class="form-group col-half">
+                        <label>Bluetooth Device Name:</label>
+                        <input type="text" class="form-input" readonly value="{{ speaker.speaker_name }}">
+                    </div>
+                    <div class="form-group col-half">
+                        <label>Bluetooth Hardware MAC:</label>
+                        <input type="text" class="form-input" readonly value="{{ speaker.bluetooth_mac }}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-half">
+                        <label>Audio Alert Voice Clip:</label>
+                        <input type="text" class="form-input" readonly value="{{ speaker.audio_alert_clip }}">
+                    </div>
+                    <div class="form-group col-half">
+                        <label>Output Volume:</label>
+                        <input type="text" class="form-input" readonly value="{{ speaker.volume }} (Boosted for Emergency)">
+                    </div>
+                </div>
+
+                <!-- Custom Voice Alert Upload -->
+                <div class="form-group" style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 8px; border: 1px dashed rgba(255,255,255,0.15); margin: 12px 0;">
+                    <label style="font-weight: 600; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-microphone"></i> Change / Upload Voice Sound:
+                    </label>
+                    <p style="font-size: 0.85rem; color: #94a3b8; margin: 4px 0 10px 0;">
+                        Upload any custom voice recording (.wav, .mp3) to play through the Bluetooth speaker when fire is detected.
+                    </p>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <input type="file" id="voice-file-input" accept=".wav,.mp3,.ogg,.m4a" class="form-input" style="padding: 6px;">
+                        <button class="btn btn-outline" type="button" onclick="uploadCustomVoice()" style="white-space: nowrap;">
+                            <i class="fa-solid fa-cloud-arrow-up"></i> Upload Voice
+                        </button>
+                    </div>
+                    <span id="upload-voice-status" style="display: block; margin-top: 6px; font-size: 0.82rem;"></span>
+                </div>
+
+                <div class="form-actions">
+                    <button class="btn btn-outline" onclick="testCameraSpeaker()">
+                        <i class="fa-solid fa-play"></i> Test Speaker Pulse (3.5s)
+                    </button>
+                    <button class="btn btn-danger" onclick="closeAudioAlert()">
+                        <i class="fa-solid fa-volume-xmark"></i> Close Audio Alert
+                    </button>
+                    <button class="btn btn-outline" onclick="reconnectBluetooth()">
+                        <i class="fa-brands fa-bluetooth-b"></i> Reconnect Bluetooth
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. RASPBERRY PI SIREN GPIO CONFIGURATION -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-brands fa-raspberry-pi"></i>
+                    <span>RASPBERRY PI SIREN RELAY (PINS 10, 14, 15)</span>
+                </div>
+                <span class="badge badge-success">{{ siren.hardware_mode }}</span>
+            </div>
+            <div class="card-body">
+                <div class="form-row">
+                    <div class="form-group col-half">
+                        <label>Siren Pin 1:</label>
+                        <input type="text" class="form-input" readonly value="BCM 10 (Physical Header Pin 19)">
+                    </div>
+                    <div class="form-group col-half">
+                        <label>Siren Pin 2:</label>
+                        <input type="text" class="form-input" readonly value="BCM 14 (Physical Header Pin 8)">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Siren Pin 3 (Physical Pin 10 / BCM 15):</label>
+                    <input type="text" class="form-input" readonly value="BCM 15 (Physical Header Pin 10)">
+                    <small class="text-muted">Both BCM 10/14 and Physical Header Pins 10/14 are driven simultaneously to cover all wiring.</small>
+                </div>
+                <div class="form-group">
+                    <label>Relay Trigger Polarity:</label>
+                    <div class="polarity-buttons-row mt-1">
+                        <button class="btn btn-sm btn-outline" onclick="setRelayPolarity(true)">
+                            Set Active HIGH (3.3V on trigger)
+                        </button>
+                        <button class="btn btn-sm btn-outline" onclick="setRelayPolarity(false)">
+                            Set Active LOW (0V on trigger)
+                        </button>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn btn-danger" onclick="sirenAction('test')">
+                        <i class="fa-solid fa-bolt"></i> Test Hardware Buzzer Pulse (2.5s)
+                    </button>
+                    <button class="btn btn-secondary" onclick="sirenAction('reset')">
+                        <i class="fa-solid fa-rotate-left"></i> Reset Standby
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. ROADMAP CAPTURE RULES THRESHOLDS -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>CAPTURE DECISION RULES</span>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="rule-setting-row">
+                    <div>
+                        <strong>Rule 1: Confidence Threshold (0.60 - 0.70)</strong>
+                        <p class="text-muted small">Ignores weak and uncertain detections</p>
+                    </div>
+                    <span class="badge badge-secondary">0.65 (65%)</span>
+                </div>
+                <div class="rule-setting-row">
+                    <div>
+                        <strong>Rule 2: Consecutive Frames Filter (3 frames)</strong>
+                        <p class="text-muted small">Removes single-frame false detections</p>
+                    </div>
+                    <span class="badge badge-secondary">3 Consecutive Frames</span>
+                </div>
+                <div class="rule-setting-row">
+                    <div>
+                        <strong>Rule 3: Sharpness & Confidence Peak</strong>
+                        <p class="text-muted small">Selects sharpest image using Laplacian variance</p>
+                    </div>
+                    <span class="badge badge-secondary">&gt; 30.0 Laplacian Score</span>
+                </div>
+                <div class="rule-setting-row">
+                    <div>
+                        <strong>Rule 4: Minimum Bounding Box Size</strong>
+                        <p class="text-muted small">Skips tiny or edge cut-off objects</p>
+                    </div>
+                    <span class="badge badge-secondary">&gt; 2.5% Screen Area</span>
+                </div>
+                <div class="rule-setting-row">
+                    <div>
+                        <strong>Rule 5: Spatial-Temporal Deduplication</strong>
+                        <p class="text-muted small">Avoids saving same garbage pile 50 times</p>
+                    </div>
+                    <span class="badge badge-secondary">5.0m Radius / 35s Window</span>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

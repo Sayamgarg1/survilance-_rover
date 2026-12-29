@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}Reports & CSV Analytics | Rover Detection System{% endblock %}
+
+{% block content %}
+<div class="page-container">
+
+    <!-- PAGE HEADER -->
+    <div class="page-header-card">
+        <div class="page-header-title">
+            <h2><i class="fa-solid fa-chart-pie"></i> ROVER INSPECTION REPORTS & ANALYTICS</h2>
+            <p>Incident summaries, class distributions, and full CSV exports for campus inspections.</p>
+        </div>
+        <div class="header-action">
+            <a href="/api/reports/export.csv" class="btn btn-primary btn-lg">
+                <i class="fa-solid fa-file-csv"></i> Download Full CSV Report
+            </a>
+            <button class="btn btn-outline" onclick="window.print()">
+                <i class="fa-solid fa-print"></i> Print Report
+            </button>
+        </div>
+    </div>
+
+    <!-- STATISTICAL SUMMARY CARDS -->
+    <div class="stats-cards-grid">
+        <div class="stat-card">
+            <div class="stat-icon total-icon"><i class="fa-solid fa-camera"></i></div>
+            <div class="stat-content">
+                <span class="stat-label">TOTAL CAPTURES</span>
+                <h3 class="stat-number">{{ stats.total_captures }}</h3>
+                <span class="stat-desc">Validated high-quality detections</span>
+            </div>
+        </div>
+
+        <div class="stat-card stat-critical">
+            <div class="stat-icon fire-icon"><i class="fa-solid fa-fire"></i></div>
+            <div class="stat-content">
+                <span class="stat-label">FIRE INCIDENTS</span>
+                <h3 class="stat-number">{{ stats.fire_count }}</h3>
+                <span class="stat-desc">Triggered Pi Siren Pins 10, 14</span>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon garbage-icon"><i class="fa-solid fa-trash-can"></i></div>
+            <div class="stat-content">
+                <span class="stat-label">GARBAGE & TRASH SPOTS</span>
+                <h3 class="stat-number">{{ stats.garbage_count }}</h3>
+                <span class="stat-desc">Bottles, packets, plastic waste</span>
+            </div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-icon bench-icon"><i class="fa-solid fa-chair"></i></div>
+            <div class="stat-content">
+                <span class="stat-label">COLLEGE BENCHES</span>
+                <h3 class="stat-number">{{ stats.bench_count }}</h3>
+                <span class="stat-desc">Wooden, concrete & steel benches</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- REPORT DETAILS SECTION -->
+    <div class="report-details-grid">
+
+        <!-- CLASS BREAKDOWN TABLE -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-table-list"></i>
+                    <span>DETECTION CLASS DISTRIBUTION</span>
+                </div>
+            </div>
+            <div class="card-body">
+                {% if stats.top_classes %}
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Class Name</th>
+                            <th>Model Source</th>
+                            <th>Count</th>
+                            <th>Share of Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in stats.top_classes %}
+                        <tr>
+                            <td><strong>{{ item.class_name }}</strong></td>
+                            <td>
+                                {% if 'fire' in item.class_name.lower() %}
+                                    <span class="badge badge-pi">Fire Model (Pi Siren Pins 10,14)</span>
+                                {% else %}
+                                    <span class="badge badge-server">Model 1: Garbage & Benches</span>
+                                {% endif %}
+                            </td>
+                            <td><span class="badge badge-secondary">{{ item.count }}</span></td>
+                            <td>
+                                {% if stats.total_captures > 0 %}
+                                    {% set pct = (item.count / stats.total_captures * 100)|round(1) %}
+                                    <div class="progress-bar-wrapper">
+                                        <div class="progress-fill" style="width: {{ pct }}%;"></div>
+                                        <span>{{ pct }}%</span>
+                                    </div>
+                                {% else %}
+                                    0%
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="empty-state">
+                    <p>No detections captured yet. Start the rover or run a test scenario!</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- RECENT CRITICAL ALERTS LOG -->
+        <div class="card">
+            <div class="card-header">
+                <div class="card-title">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>EMERGENCY & SIREN ALERTS LOG</span>
+                </div>
+            </div>
+            <div class="card-body">
+                {% if alerts %}
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Type</th>
+                            <th>Message</th>
+                            <th>Location</th>
+                            <th>Siren (Pins 10,14)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for a in alerts %}
+                        <tr>
+                            <td><small>{{ a.timestamp }}</small></td>
+                            <td>
+                                <span class="badge badge-danger">{{ a.alert_type|upper }}</span>
+                            </td>
+                            <td>{{ a.message }}</td>
+                            <td>{{ a.location }}</td>
+                            <td>
+                                {% if a.siren_activated %}
+                                    <span class="badge badge-danger">ACTIVATED</span>
+                                {% else %}
+                                    <span class="badge badge-secondary">OFF</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <div class="empty-state">
+                    <p>No emergency alerts logged yet.</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+
+    </div>
+
+</div>
+{% endblock %}

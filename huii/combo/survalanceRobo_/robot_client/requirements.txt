@@ -1,0 +1,6 @@
+requests>=2.31.0
+pillow>=10.0.0
+# On Raspberry Pi OS / Linux with webcam, also install one of:
+# opencv-python-headless>=4.9.0
+# or system package: sudo apt install -y python3-picamera2
+

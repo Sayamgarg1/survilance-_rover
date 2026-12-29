@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Campus Reporting Portal{% endblock %}
+
+{% block content %}
+<section class="card card-wave-top hero-card">
+  <span class="eyebrow">Privacy-First Campus Care · Connected Inspection Workflow</span>
+  <h1 class="hero-title">Report campus issues clearly. Track every step privately.</h1>
+  <p class="hero-subtitle">
+    CampusCare separates student &amp; faculty reporting from administrator triage and Raspberry Pi
+    evidence inspection, keeping personal identities protected behind anonymised IDs and full audit logs.
+  </p>
+
+  <div class="cta-row">
+    {% if current_user %}
+      {% if current_user.role == "admin" %}
+        <a class="btn btn-primary" href="/admin">Open Admin Dashboard</a>
+        {% if current_user.is_superadmin %}
+          <a class="btn btn-secondary" href="/admin/manage">Manage Devices &amp; Accounts</a>
+        {% endif %}
+      {% else %}
+        <a class="btn btn-primary" href="/reports/new">Submit a Complaint or Suggestion</a>
+        <a class="btn btn-secondary" href="/my-reports">View My Reports</a>
+      {% endif %}
+    {% else %}
+      <a class="btn btn-primary" href="/register">Create Account ({{ allowed_domains_display }})</a>
+      <a class="btn btn-secondary" href="/login">Student &amp; Faculty Sign In</a>
+      <a class="btn btn-secondary" href="/admin/login">Administrator Sign In</a>
+    {% endif %}
+    <a class="btn btn-rover" href="/rover-3d/" target="_blank" rel="noopener">
+      <span aria-hidden="true">🤖</span>
+      <span>Autonomous Rover 3D (New Folder 2)</span>
+    </a>
+  </div>
+</section>
+
+<div class="alert alert-emergency" role="note">
+  <strong>Non-Emergency Channel:</strong> Reports are not monitored in real time.
+  In an urgent campus emergency, call Campus Security: <strong>+1 (555) 019-2834</strong>,
+  Safety Helpline: <strong>+1 (555) 010-9999</strong>, or local emergency services (<strong>911 / 112</strong>).
+</div>
+
+<section class="bento-grid" aria-label="Core platform capabilities">
+  <article class="card card-interactive">
+    <h2>Student &amp; Faculty Portal</h2>
+    <p class="field-hint">
+      Submit facility complaints or suggestions with EXIF-stripped JPG/PNG attachments, edit or withdraw
+      before review starts, and track every status update privately.
+    </p>
+  </article>
+
+  <article class="card card-interactive">
+    <h2>Admin Triage &amp; Privacy Audits</h2>
+    <p class="field-hint">
+      Review anonymised reports with rule-based recommendations, TF-IDF recurring issue groups, conflict-of-interest
+      hiding, and reason-logged identity reveal.
+    </p>
+  </article>
+
+  <article class="card card-interactive">
+    <h2>Connected Pi Camera Inspection</h2>
+    <p class="field-hint">
+      Administrators explicitly dispatch stationary or guided Raspberry Pi still-camera inspections (or Simulator
+      Mode) and record human verification outcomes.
+    </p>
+  </article>
+
+  <article class="card card-interactive card-rover-feature">
+    <span class="rover-card-badge">New Folder (2) Feature</span>
+    <h2>Autonomous Rover 3D Disassembly</h2>
+    <p class="field-hint">
+      Interactive Apple Keynote-style scrollytelling viewer featuring ultra-HD frame scrubbing, exploded component view, Raspberry Pi 4 compute stack, SmartElex motor drivers, and CP PLUS dome camera.
+    </p>
+    <div style="margin-top: 14px;">
+      <a class="btn btn-rover btn-sm" href="/rover-3d/" target="_blank" rel="noopener">
+        <span>🤖 Open 3D Rover Disassembly</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </article>
+</section>
+{% endblock %}

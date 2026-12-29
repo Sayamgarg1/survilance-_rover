@@ -1,0 +1,2 @@
+"""CampusCare application package."""
+
